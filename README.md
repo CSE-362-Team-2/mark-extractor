@@ -6,7 +6,7 @@ Upload a printed marksheet as a PDF or image, check the extracted rolls and mark
 | :-- | :-- |
 | `client/` | React + Vite, served by nginx |
 | `server/` | Hono + TypeScript REST API (MVC) with PostgreSQL |
-| `extractor/` | Internal Python service that reads PDFs and images. Added in Part 2; until then the engine is in `src/` |
+| `extractor/` | Internal Python service that reads PDFs and images, see [its README](extractor/README.md) |
 
 ```
 Browser -> Caddy -> client (static files)
@@ -38,7 +38,7 @@ docker compose down -v          # stop and delete the database and uploads
 
 ```bash
 cp .env.example .env
-docker compose up -d db
+docker compose up -d --build db extractor
 
 cd server
 pnpm install
@@ -71,24 +71,27 @@ Every setting is listed in [`.env.example`](.env.example) and read in one place,
 With the seeded development server running with `RATE_LIMIT_ENABLED=false pnpm dev`:
 
 ```bash
-./.github/scripts/run-api-tests.sh                                  # all collections
-cd server && pnpm dlx newman run tests/postman/auth.json            # one collection
+./.github/scripts/run-api-tests.sh        # all collections
+
+# one collection
+cd server && pnpm dlx newman@6 run tests/postman/documents.json --working-dir tests/fixtures
 ```
 
-API documentation is in [`server/docs/`](server/docs/).
+API documentation is in [`server/docs/`](server/docs/). The extractor has its own [tests](extractor/README.md#tests).
 
 ## Branches and deployment
 
-Pull requests go into `dev`. CI builds the images, lints the client and runs every Postman collection. Pushing to `main` or `release` deploys to the VM, where Caddy obtains HTTPS certificates for the domains in `SITE_ADDRESS`.
+Pull requests go into `dev`. CI builds the images, lints the client, and runs the extractor tests and every Postman collection. Pushing to `main` or `release` deploys to the VM, where Caddy obtains HTTPS certificates for the domains in `SITE_ADDRESS`.
 
 | Service | Address |
 | :-- | :-- |
 | Caddy (entrypoint) | `http://localhost`, ports 80 and 443 |
 | Server | `http://localhost:5000` (this machine only) |
+| Extractor | `http://localhost:8001` (this machine only) |
 | PostgreSQL | `localhost:5432` (this machine only) |
 
 The original single-user Python app is preserved at the tag `legacy-ui`.
 
 ## License
 
-[MIT](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the extraction components.
+[MIT](LICENSE). See [THIRD_PARTY_NOTICES.md](extractor/THIRD_PARTY_NOTICES.md) for the extraction components.
