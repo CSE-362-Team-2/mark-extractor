@@ -86,6 +86,10 @@
   background: #bb6b60;
 }
 
+.recent-indicator.cancelled {
+  background: #b5bbb0;
+}
+
 .recent-indicator.processing {
   background: #b9c6ac;
   animation: pulse 1.5s infinite;
@@ -623,7 +627,12 @@
   margin-top: 40px;
 }
 
+.library-section table {
+  min-width: 620px;
+}
+
 .library-name {
+  min-width: 170px;
   overflow-wrap: anywhere;
 }
 

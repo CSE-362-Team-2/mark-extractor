@@ -60,7 +60,7 @@ export default function LibraryPage() {
         <div className="intro-panel">
           <div className="eyebrow">THE SHORT VERSION</div>
           <h2>
-            Goodbye, copy.
+            Goodbye, copy.{" "}
             <br />
             Goodbye, paste.
           </h2>

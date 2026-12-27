@@ -4,6 +4,7 @@ import Icon from "./Icon.jsx";
 
 const indicator = (document) => {
   if (document.status === "error") return "error";
+  if (document.status === "cancelled") return "cancelled";
   if (isActive(document)) return "processing";
   return document.review_count ? "review" : "";
 };

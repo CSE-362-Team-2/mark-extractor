@@ -7,7 +7,7 @@ const describe = ({ status, error }) => {
       badge: "LET’S TAKE ANOTHER LOOK",
       title: "We couldn’t read this file",
       note: /password/i.test(error)
-        ? "Use the upload dialog again and enter the PDF password there."
+        ? "Choose the file again and enter its password before uploading."
         : "Try an upright, clear PDF or image. Your original file has not been changed.",
     };
   }
@@ -28,6 +28,7 @@ const describe = ({ status, error }) => {
 // Every state of a document before it can be reviewed.
 export default function ExtractionProgress({ document, onCancel, onRemove }) {
   const { openUpload } = useDocuments();
+  const { status } = document;
   const active = isActive(document);
   const { badge, title, note } = describe(document);
 
@@ -38,7 +39,7 @@ export default function ExtractionProgress({ document, onCancel, onRemove }) {
       </div>
       <div className="small-pill">{badge}</div>
       <h2>{title}</h2>
-      <p>{document.error || document.progress}</p>
+      {status !== "cancelled" && <p>{document.error || document.progress}</p>}
       {active && (
         <div className="indeterminate">
           <span />
