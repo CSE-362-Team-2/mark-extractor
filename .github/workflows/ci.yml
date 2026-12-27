@@ -1,0 +1,77 @@
+name: CI (Build & Test)
+
+on:
+  push:
+    branches: ["dev", "main"]
+  pull_request:
+    branches: ["dev", "main", "release"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Build Client Docker Image
+        run: docker build -t mark-extractor-client ./client
+
+      - name: Build Server Docker Image
+        run: docker build -t mark-extractor-server ./server
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Lint Client
+        run: |
+          cd client
+          pnpm install --frozen-lockfile
+          pnpm lint
+
+      - name: Install Server Dependencies
+        run: |
+          cd server
+          pnpm install --frozen-lockfile
+
+      - name: Start PostgreSQL Container
+        run: |
+          cp .env.example .env
+          docker compose up -d --wait db
+
+      - name: Seed Demo Data
+        run: |
+          cd server
+          pnpm seed
+
+      - name: Start Dev Server
+        env:
+          # The collections send many requests in a few seconds.
+          RATE_LIMIT_ENABLED: "false"
+        run: |
+          cd server
+          pnpm dev &
+
+      - name: Wait for Server Readiness
+        run: ./.github/scripts/wait-for-server.sh
+
+      - name: Run Postman Collections with Newman
+        run: ./.github/scripts/run-api-tests.sh
+
+      - name: Stop Docker Stack
+        if: always()
+        run: docker compose down -v
