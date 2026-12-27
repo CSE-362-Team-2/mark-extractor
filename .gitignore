@@ -1,14 +1,40 @@
+# Dependencies
+node_modules/
 .venv/
+
+# Build outputs
+dist/
+build/
+*.egg-info/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+docker-compose.override.yml
+
+# Uploaded documents and private marksheets
+/server/uploads/
+/examples/
+/test_sources/
+.result-desk/
+*.[pP][dD][fF]
+!/server/tests/fixtures/**/*.pdf
+
+# Python
 __pycache__/
 *.py[cod]
 .pytest_cache/
-*.egg-info/
-build/
-dist/
+*.spec
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs and temporary files
+*.log
+*.tmp
 tmp/
 output/
-*.spec
-.result-desk/
-/examples/
-/test_sources/
-*.[pP][dD][fF]
