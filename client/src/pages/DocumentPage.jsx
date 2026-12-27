@@ -76,7 +76,8 @@ function DocumentView({ id }) {
   };
 
   const removeDocument = async () => {
-    if (await remove(document)) navigate("/");
+    // Tells the review workspace not to ask about unsaved column selections.
+    if (await remove(document)) navigate("/", { state: { deleted: true } });
   };
 
   if (!document) {
