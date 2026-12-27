@@ -1,8 +1,11 @@
-import { useState } from "react";
-import { Link, NavLink, Outlet, useMatches } from "react-router";
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { Link, NavLink, Outlet, useLocation, useMatches } from "react-router";
 import { useAuth } from "../context/auth.js";
+import { useTheme } from "../context/theme.js";
 import DocumentsProvider from "../context/DocumentsProvider.jsx";
 import Brand from "./Brand.jsx";
+import CommandPalette from "./CommandPalette.jsx";
 import HelpDialog from "./HelpDialog.jsx";
 import Icon from "./Icon.jsx";
 import RecentDocuments from "./RecentDocuments.jsx";
@@ -17,8 +20,23 @@ const initials = (name) =>
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [helpOpen, setHelpOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const crumb = useMatches().at(-1)?.handle?.crumb;
+  const location = useLocation();
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((value) => !value);
+      }
+      if (event.key === "Escape") setPaletteOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   return (
     <DocumentsProvider>
@@ -27,13 +45,23 @@ export default function AppLayout() {
         <div className="workspace-tag">YOUR WORKSPACE</div>
         <nav aria-label="Main">
           <NavLink className="nav-item" to="/" end>
-            <Icon name="folder" />
-            Documents
+            {({ isActive }) => (
+              <>
+                {isActive && <motion.span className="nav-active-glow" layoutId="nav-active" />}
+                <Icon name="folder" />
+                <span>Documents</span>
+              </>
+            )}
           </NavLink>
           {user.role === "admin" && (
             <NavLink className="nav-item" to="/admin">
-              <Icon name="users" />
-              Users
+              {({ isActive }) => (
+                <>
+                  {isActive && <motion.span className="nav-active-glow" layoutId="nav-active" />}
+                  <Icon name="users" />
+                  <span>Users</span>
+                </>
+              )}
             </NavLink>
           )}
         </nav>
@@ -57,6 +85,22 @@ export default function AppLayout() {
             <span className="crumb-name">{crumb}</span>
           </div>
           <div className="topbar-right">
+            <button
+              className="theme-toggle"
+              onClick={toggleTheme}
+              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+              title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span key={theme} initial={{ opacity: 0, rotate: -50, scale: .6 }} animate={{ opacity: 1, rotate: 0, scale: 1 }} exit={{ opacity: 0, rotate: 50, scale: .6 }} transition={{ duration: .18 }}>
+                  <Icon name={theme === "dark" ? "sun" : "moon"} />
+                </motion.span>
+              </AnimatePresence>
+              <span>{theme === "dark" ? "Light" : "Dark"}</span>
+            </button>
+            <button className="palette-trigger" onClick={() => setPaletteOpen(true)} aria-label="Open command palette">
+              <Icon name="search" /><span>Quick find</span><kbd>⌘ K</kbd>
+            </button>
             {user.role === "admin" && (
               <Link className="text-button mobile-only" to="/admin">
                 Users
@@ -72,7 +116,15 @@ export default function AppLayout() {
           </div>
         </header>
         <div className="content">
-          <Outlet />
+          <motion.div
+            key={location.pathname}
+            className="route-scene"
+            initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            transition={{ duration: 0.34, ease: [0.2, 0.8, 0.2, 1] }}
+          >
+            <Outlet />
+          </motion.div>
         </div>
         <footer className="app-footer">
           <span>
@@ -83,6 +135,7 @@ export default function AppLayout() {
       </main>
 
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </DocumentsProvider>
   );
 }

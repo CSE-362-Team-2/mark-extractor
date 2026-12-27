@@ -20,6 +20,7 @@ export default function DocumentsProvider({ children }) {
   const [error, setError] = useState("");
   // null when closed, otherwise { forceOcr, password, uploading: filename or "" }
   const [upload, setUpload] = useState(null);
+  const [uploadError, setUploadError] = useState("");
   const [dragging, setDragging] = useState(false);
 
   const load = useCallback(async (signal) => {
@@ -63,26 +64,34 @@ export default function DocumentsProvider({ children }) {
   const importFile = async (file) => {
     if (!file || upload?.uploading) return;
     if (file.size > MAX_BYTES) {
-      toast("Choose a file smaller than 50 MB.", { error: true });
+      const message = "Choose a file smaller than 50 MB.";
+      if (upload) setUploadError(message);
+      else toast(message, { error: true });
       return;
     }
     if (!EXTENSIONS.test(file.name)) {
-      toast("Choose a PDF, PNG, JPEG, TIFF, BMP, or WebP file.", { error: true });
+      const message = "Choose a PDF, PNG, JPEG, TIFF, BMP, or WebP file.";
+      if (upload) setUploadError(message);
+      else toast(message, { error: true });
       return;
     }
     const form = new FormData();
     form.set("file", file);
     form.set("force_ocr", String(upload?.forceOcr ?? false));
     if (upload?.password) form.set("password", upload.password);
-    setUpload({ forceOcr: false, password: "", uploading: file.name });
+    setUpload((current) => ({ ...current, uploading: file.name }));
+    setUploadError("");
     try {
       const { document } = await api("/api/documents", { method: "POST", body: form });
       setDocuments((items) => [document, ...items]);
       navigate(`/documents/${document.id}`);
     } catch (err) {
-      toast(err.message, { error: true });
+      setUpload((current) => ({ ...current, uploading: "" }));
+      setUploadError(err.message);
+      return;
     }
     setUpload(null);
+    setUploadError("");
   };
 
   // Files can be dropped anywhere, so the listeners stay on the window.
@@ -146,7 +155,7 @@ export default function DocumentsProvider({ children }) {
       },
       importFile: (file) => importRef.current(file),
       openUpload: ({ forceOcr = false } = {}) =>
-        setUpload({ forceOcr, password: "", uploading: "" }),
+        (setUploadError(""), setUpload({ forceOcr, password: "", uploading: "" })),
     }),
     [documents, loading, error, load, confirm, toast],
   );
@@ -157,9 +166,16 @@ export default function DocumentsProvider({ children }) {
       {upload && (
         <UploadDialog
           {...upload}
-          onChange={(changes) => setUpload((current) => ({ ...current, ...changes }))}
+          error={uploadError}
+          onChange={(changes) => {
+            setUploadError("");
+            setUpload((current) => ({ ...current, ...changes }));
+          }}
           onFile={importFile}
-          onClose={() => setUpload(null)}
+          onClose={() => {
+            setUpload(null);
+            setUploadError("");
+          }}
         />
       )}
       <div className={dragging ? "is-dragging" : undefined}>
