@@ -1276,3 +1276,26 @@
 tr.low-confidence td:first-child {
   box-shadow: inset 2px 0 #d3a452;
 }
+
+.page-error {
+  position: absolute;
+  inset: 40% 12px auto;
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #a4594a;
+}
+
+.validation-settings form>div+label {
+  margin-top: 12px;
+}
+
+.validation-settings .checkbox-option {
+  display: flex;
+}
+
+.validation-settings .checkbox-option input {
+  flex: none;
+  width: auto;
+}

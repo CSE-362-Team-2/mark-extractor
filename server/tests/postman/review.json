@@ -1,0 +1,1834 @@
+{
+  "info": {
+    "name": "Review",
+    "description": "Needs the extractor and the seeded demo user (pnpm seed). Leaves demo-review.pdf as extracted.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Log in as the demo user",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"token\", pm.response.json().token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"demo@example.com\",\n  \"password\": \"demo12345\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Register another user",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const unique = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;",
+              "pm.collectionVariables.set(\"email\", `review_${unique}@example.com`);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"otherToken\", pm.response.json().token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Review Tester\",\n  \"email\": \"{{email}}\",\n  \"password\": \"Password123!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Find the seeded document",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const found = pm.response.json().documents.find((item) => item.filename === \"demo-review.pdf\");",
+              "pm.test(\"demo-review.pdf is seeded and ready\", () => pm.expect(found).to.include({ status: \"ready\" }));",
+              "pm.collectionVariables.set(\"documentId\", found.id);",
+              "pm.collectionVariables.set(\"version\", found.version);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents"
+      },
+      "response": []
+    },
+    {
+      "name": "Reset the settings",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"Defaults are saved\", () => pm.expect(document).to.deep.include({ max_mark: null, absent_codes: [], allow_fractions: true }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"max_mark\": null,\n  \"absent_codes\": [],\n  \"allow_fractions\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Re-extract automatically",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"All 12 rows are read again\", () => pm.expect(document.row_count).to.eql(12));",
+              "pm.test(\"Nothing is verified\", () => pm.expect(document.verified_count).to.eql(0));",
+              "pm.test(\"Columns were detected\", () => pm.expect(document.pages.every((page) => page.layout.automatic)).to.be.true);",
+              "pm.test(\"First row is as printed\", () => pm.expect(row(\"p1-r1\")).to.include({ roll: \"007\", mark: \"31.5\", reviewed: false, status: \"Ready\" }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"auto\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Edit without a token: 401",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Error code is 200\", () => pm.expect(pm.response.json().errCode).to.eql(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Edit a row of another user: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 300\", () => pm.expect(pm.response.json().errCode).to.eql(300));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Add a row of another user: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 300\", () => pm.expect(pm.response.json().errCode).to.eql(300));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Delete a row of another user: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 300\", () => pm.expect(pm.response.json().errCode).to.eql(300));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Change settings of another user: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 300\", () => pm.expect(pm.response.json().errCode).to.eql(300));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"max_mark\": 10\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Re-extract of another user: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 300\", () => pm.expect(pm.response.json().errCode).to.eql(300));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"auto\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Edit a row",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"New mark is saved and trimmed\", () => pm.expect(row(\"p1-r1\")).to.include({ roll: \"007\", mark: \"32.5\", reviewed: true, status: \"Reviewed\" }));",
+              "pm.test(\"Raw values are preserved\", () => pm.expect(row(\"p1-r1\")).to.include({ raw_roll: \"007\", raw_mark: \"31.5\" }));",
+              "pm.test(\"Order is preserved\", () => pm.expect(document.records[0].id).to.eql(\"p1-r1\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"007\",\n  \"mark\": \" 32.5 \",\n  \"reviewed\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Edit survives a reload",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "pm.test(\"The saved mark is returned\", () => pm.expect(document.records[0].mark).to.eql(\"32.5\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Create a duplicate roll",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"Both rows are flagged\", () => [\"p1-r1\", \"p1-r4\"].forEach((id) => pm.expect(row(id).issues).to.include(\"Duplicate roll\")));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"018\",\n  \"mark\": \"32.5\",\n  \"reviewed\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Clear the duplicate roll",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"Neither row is flagged\", () => [\"p1-r1\", \"p1-r4\"].forEach((id) => pm.expect(row(id).issues).to.be.empty));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"007\",\n  \"mark\": \"32.5\",\n  \"reviewed\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Save a blank mark",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"Blank does not become 0\", () => pm.expect(row(\"p1-r1\").mark).to.eql(\"\"));",
+              "pm.test(\"It needs review\", () => pm.expect(row(\"p1-r1\")).to.deep.include({ issues: [\"Missing mark\"], status: \"Needs review\" }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"007\",\n  \"mark\": \"\",\n  \"reviewed\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Edit a missing row: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 356\", () => pm.expect(pm.response.json().errCode).to.eql(356));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p9-r9",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Edit with a number as mark: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 352\", () => pm.expect(pm.response.json().errCode).to.eql(352));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1\",\n  \"mark\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Edit with a long roll: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 352\", () => pm.expect(pm.response.json().errCode).to.eql(352));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"11111111111111111111111111111111111111111111111111111111111111111\",\n  \"mark\": \"1\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Edit with invalid JSON: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 350\", () => pm.expect(pm.response.json().errCode).to.eql(350));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Edit without a version: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 351\", () => pm.expect(pm.response.json().errCode).to.eql(351));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Edit with a stale version: 409",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Error code is 302\", () => pm.expect(pm.response.json().errCode).to.eql(302));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": 1,\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Add a row",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "const added = document.records.at(-1);",
+              "pm.test(\"It is a manual row at the end\", () => pm.expect(added).to.deep.include({ page: 2, roll: \"050\", mark: \"25\", raw_roll: \"\", raw_mark: \"\", box: [0, 0, 1, 1], method: \"Manual\", max_mark: 40, status: \"Reviewed\" }));",
+              "pm.test(\"Its id says so\", () => pm.expect(added.id).to.match(/^manual-/));",
+              "pm.collectionVariables.set(\"rowId\", added.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 2,\n  \"roll\": \"050\",\n  \"mark\": \"25\",\n  \"reviewed\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Add a row to a missing page: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 355\", () => pm.expect(pm.response.json().errCode).to.eql(355));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 9,\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Delete the row",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"It is gone\", () => pm.expect(row(pm.collectionVariables.get(\"rowId\"))).to.be.undefined);",
+              "pm.test(\"The others remain\", () => pm.expect(document.row_count).to.eql(12));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/{{rowId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Delete it again: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 356\", () => pm.expect(pm.response.json().errCode).to.eql(356));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/{{rowId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Set a maximum mark",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"Higher marks are flagged\", () => pm.expect(row(\"p1-r4\").issues).to.eql([\"Mark exceeds 30\"]));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"max_mark\": 30\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Mark a student absent",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"The code is not known yet\", () => pm.expect(row(\"p1-r1\").issues).to.eql([\"Mark is not a number\"]));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"007\",\n  \"mark\": \"AB\",\n  \"reviewed\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Add an absent code",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"Codes are trimmed and unique\", () => pm.expect(document.absent_codes).to.eql([\"AB\", \"W\"]));",
+              "pm.test(\"The code is accepted\", () => pm.expect(row(\"p1-r1\").issues).to.be.empty);",
+              "pm.test(\"The omitted maximum is unchanged\", () => pm.expect(document.max_mark).to.eql(30));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"absent_codes\": [\n    \" AB \",\n    \"AB\",\n    \"W\",\n    \"\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Clear the maximum mark",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"It is null\", () => pm.expect(document.max_mark).to.be.null);",
+              "pm.test(\"The header maximum applies again\", () => pm.expect(row(\"p1-r4\").issues).to.be.empty);",
+              "pm.test(\"The omitted codes are unchanged\", () => pm.expect(document.absent_codes).to.eql([\"AB\", \"W\"]));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"max_mark\": null\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Set a negative maximum: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 357\", () => pm.expect(pm.response.json().errCode).to.eql(357));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"max_mark\": -1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Set too many absent codes: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 358\", () => pm.expect(pm.response.json().errCode).to.eql(358));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"absent_codes\": [\n    \"0\",\n    \"1\",\n    \"2\",\n    \"3\",\n    \"4\",\n    \"5\",\n    \"6\",\n    \"7\",\n    \"8\",\n    \"9\",\n    \"10\",\n    \"11\",\n    \"12\",\n    \"13\",\n    \"14\",\n    \"15\",\n    \"16\",\n    \"17\",\n    \"18\",\n    \"19\",\n    \"20\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Change settings with a stale version: 409",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Error code is 302\", () => pm.expect(pm.response.json().errCode).to.eql(302));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": 1,\n  \"max_mark\": 10\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Re-extract without a layout: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 361\", () => pm.expect(pm.response.json().errCode).to.eql(361));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": null\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Re-extract outside the page: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 362\", () => pm.expect(pm.response.json().errCode).to.eql(362));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.15912,\n      0.29349\n    ],\n    \"mark\": [\n      0.66,\n      1.2\n    ],\n    \"top\": 0.135,\n    \"bottom\": 0.4585,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Re-extract with overlapping columns: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 362\", () => pm.expect(pm.response.json().errCode).to.eql(362));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.2,\n      0.7\n    ],\n    \"mark\": [\n      0.66337,\n      0.91513\n    ],\n    \"top\": 0.135,\n    \"bottom\": 0.4585,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Re-extract with marks left of rolls: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 362\", () => pm.expect(pm.response.json().errCode).to.eql(362));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.66337,\n      0.91513\n    ],\n    \"mark\": [\n      0.15912,\n      0.29349\n    ],\n    \"top\": 0.135,\n    \"bottom\": 0.4585,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Re-extract an empty row area: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 362\", () => pm.expect(pm.response.json().errCode).to.eql(362));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.15912,\n      0.29349\n    ],\n    \"mark\": [\n      0.66337,\n      0.91513\n    ],\n    \"top\": 0.5,\n    \"bottom\": 0.5,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Re-extract with an unknown scope: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 360\", () => pm.expect(pm.response.json().errCode).to.eql(360));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"some\",\n  \"layout\": {\n    \"roll\": [\n      0.15912,\n      0.29349\n    ],\n    \"mark\": [\n      0.66337,\n      0.91513\n    ],\n    \"top\": 0.135,\n    \"bottom\": 0.4585,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Re-extract a missing page: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 355\", () => pm.expect(pm.response.json().errCode).to.eql(355));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 9,\n  \"scope\": \"auto\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Verify a row on page 2",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"It is verified\", () => pm.expect(row(\"p2-r1\").status).to.eql(\"Reviewed\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p2-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"033\",\n  \"mark\": \"27.5\",\n  \"reviewed\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Re-extract page 1 with fewer rows",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"Only page 1 is read again\", () => pm.expect(document.records.filter((r) => r.page === 1).map((r) => r.roll)).to.eql([\"007\", \"012\"]));",
+              "pm.test(\"Its edits are replaced\", () => pm.expect(row(\"p1-r1\")).to.include({ mark: \"31.5\", reviewed: false }));",
+              "pm.test(\"Page 2 keeps its review\", () => pm.expect(row(\"p2-r1\").reviewed).to.be.true);",
+              "pm.test(\"The layout is saved\", () => pm.expect(document.pages[0].layout).to.include({ bottom: 0.216, automatic: false }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.15912,\n      0.29349\n    ],\n    \"mark\": [\n      0.66337,\n      0.91513\n    ],\n    \"top\": 0.135,\n    \"bottom\": 0.216,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Re-extract all pages with the serial column",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"Both pages use the column\", () => document.pages.forEach((page) => pm.expect(page.layout.roll).to.eql([0.08345, 0.15912])));",
+              "pm.test(\"Rows are read again\", () => pm.expect(document.verified_count).to.eql(0));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"all\",\n  \"layout\": {\n    \"roll\": [\n      0.08345,\n      0.15912\n    ],\n    \"mark\": [\n      0.66337,\n      0.91513\n    ],\n    \"top\": 0.135,\n    \"bottom\": 0.4585,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Restore the settings",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"max_mark\": null,\n  \"absent_codes\": [],\n  \"allow_fractions\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Restore the rows",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { document } = pm.response.json();",
+              "const row = (id) => document.records.find((record) => record.id === id);",
+              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
+              "pm.collectionVariables.set(\"version\", document.version);",
+              "pm.test(\"All 12 rows are read again\", () => pm.expect(document.row_count).to.eql(12));",
+              "pm.test(\"Nothing is verified\", () => pm.expect(document.verified_count).to.eql(0));",
+              "pm.test(\"Columns were detected\", () => pm.expect(document.pages.every((page) => page.layout.automatic)).to.be.true);",
+              "pm.test(\"First row is as printed\", () => pm.expect(row(\"p1-r1\")).to.include({ roll: \"007\", mark: \"31.5\", reviewed: false, status: \"Ready\" }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"auto\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    }
+  ]
+}
