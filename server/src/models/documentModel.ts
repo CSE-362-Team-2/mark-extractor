@@ -4,6 +4,7 @@ import type {
   DocumentDetail,
   DocumentPage,
   DocumentRow,
+  DocumentSummary,
   MarkRecord,
   PageData,
   RecordStatus,
@@ -87,6 +88,187 @@ export const DocumentModel = {
       pages,
       records,
     };
+  },
+
+  async findSummaries(userId: number): Promise<DocumentSummary[]> {
+    const query = `
+      SELECT d.id, d.filename, d.status, d.progress, d.error, d.version,
+             (SELECT COUNT(*)::int FROM document_pages p
+              WHERE p.document_id = d.id) AS page_count,
+             (SELECT COUNT(*)::int FROM records r
+              WHERE r.document_id = d.id) AS row_count,
+             (SELECT COUNT(*)::int FROM records r
+              WHERE r.document_id = d.id
+                AND jsonb_array_length(r.issues) > 0) AS review_count,
+             d.created_at, d.updated_at
+      FROM documents d
+      WHERE d.user_id = $1
+      ORDER BY d.created_at DESC
+    `;
+    const res = await pool.query(query, [userId]);
+    return res.rows;
+  },
+
+  async hasPage(id: string, number: number): Promise<boolean> {
+    if (!Number.isInteger(number) || number < 1 || number > 1000) return false;
+    const query = `SELECT 1 FROM document_pages WHERE document_id = $1 AND number = $2`;
+    const res = await pool.query(query, [id, number]);
+    return res.rows.length > 0;
+  },
+
+  async create(
+    document: Pick<
+      DocumentRow,
+      "id" | "user_id" | "filename" | "mime_type" | "force_ocr"
+    >,
+  ): Promise<void> {
+    const query = `
+      INSERT INTO documents (id, user_id, filename, mime_type, force_ocr, progress)
+      VALUES ($1, $2, $3, $4, $5, 'Waiting for the extraction service…')
+    `;
+    await pool.query(query, [
+      document.id,
+      document.user_id,
+      document.filename,
+      document.mime_type,
+      document.force_ocr,
+    ]);
+  },
+
+  // False while it is active. Pages and records go with it (ON DELETE CASCADE).
+  async remove(id: string): Promise<boolean> {
+    const query = `
+      DELETE FROM documents
+      WHERE id = $1 AND status NOT IN ('queued', 'processing', 'cancelling')
+    `;
+    const res = await pool.query(query, [id]);
+    return res.rowCount === 1;
+  },
+
+  // The extraction job. Each step checks the status in the same statement, so a
+  // cancel request and the job itself cannot overwrite each other.
+
+  // Null when the document is no longer waiting.
+  async startExtraction(id: string): Promise<DocumentRow | null> {
+    const query = `
+      UPDATE documents
+      SET status = 'processing', progress = 'Opening document…', updated_at = NOW()
+      WHERE id = $1 AND status = 'queued'
+      RETURNING *
+    `;
+    const res = await pool.query(query, [id]);
+    return res.rows[0] || null;
+  },
+
+  async setProgress(id: string, progress: string): Promise<void> {
+    const query = `
+      UPDATE documents SET progress = $2, updated_at = NOW()
+      WHERE id = $1 AND status = 'processing'
+    `;
+    await pool.query(query, [id, progress]);
+  },
+
+  // A waiting job stops now, a running one once its request is closed.
+  // False when there is nothing to cancel.
+  async requestCancel(id: string): Promise<boolean> {
+    const query = `
+      UPDATE documents
+      SET status = CASE status WHEN 'queued' THEN 'cancelled' ELSE 'cancelling' END,
+          progress = CASE status WHEN 'queued' THEN 'Extraction cancelled.'
+                                 ELSE 'Cancelling extraction…' END,
+          updated_at = NOW()
+      WHERE id = $1 AND status IN ('queued', 'processing', 'cancelling')
+    `;
+    const res = await pool.query(query, [id]);
+    return res.rowCount === 1;
+  },
+
+  async markCancelled(id: string): Promise<void> {
+    const query = `
+      UPDATE documents
+      SET status = 'cancelled', progress = 'Extraction cancelled.', updated_at = NOW()
+      WHERE id = $1
+    `;
+    await pool.query(query, [id]);
+  },
+
+  async markFailed(id: string, error: string): Promise<void> {
+    const query = `
+      UPDATE documents
+      SET status = 'error', progress = 'Could not extract this document.',
+          error = $2, updated_at = NOW()
+      WHERE id = $1
+    `;
+    await pool.query(query, [id, error]);
+  },
+
+  // False when it was cancelled in the meantime: then nothing is saved.
+  async completeExtraction(
+    id: string,
+    pages: (PageData & DocumentPage)[],
+    records: MarkRecord[],
+    warnings: string[],
+  ): Promise<boolean> {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const res = await client.query(
+        `UPDATE documents
+         SET status = 'ready', progress = 'Extraction complete. Review your results.',
+             version = 1, warnings = $2, updated_at = NOW()
+         WHERE id = $1 AND status = 'processing'`,
+        [id, JSON.stringify(warnings)],
+      );
+      if (res.rowCount === 1) {
+        await this.insertPages(client, id, pages);
+        await this.insertRecords(client, id, records);
+      }
+      await client.query("COMMIT");
+      return res.rowCount === 1;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  },
+
+  async insertPages(
+    client: PoolClient,
+    id: string,
+    pages: (PageData & DocumentPage)[],
+  ): Promise<void> {
+    const query = `
+      INSERT INTO document_pages
+        (document_id, number, method, width, height, layout, words, mark_candidates, notes)
+      SELECT $1, number, method, width, height, layout, words, mark_candidates, notes
+      FROM jsonb_to_recordset($2::jsonb) AS page(
+        number int, method text, width int, height int,
+        layout jsonb, words jsonb, mark_candidates jsonb, notes jsonb)
+    `;
+    await client.query(query, [id, JSON.stringify(pages)]);
+  },
+
+  // Keeps the order of the array in `position`.
+  async insertRecords(
+    client: PoolClient,
+    id: string,
+    records: MarkRecord[],
+  ): Promise<void> {
+    const query = `
+      INSERT INTO records
+        (document_id, id, position, page, roll, mark, raw_roll, raw_mark, box,
+         method, confidence, max_mark, reviewed, issues)
+      SELECT $1, id, position, page, roll, mark, raw_roll, raw_mark, box,
+             method, confidence, max_mark, reviewed, issues
+      FROM jsonb_to_recordset($2::jsonb) AS record(
+        id text, position int, page int, roll text, mark text,
+        raw_roll text, raw_mark text, box jsonb, method text,
+        confidence double precision, max_mark double precision,
+        reviewed boolean, issues jsonb)
+    `;
+    const rows = records.map((record, position) => ({ ...record, position }));
+    await client.query(query, [id, JSON.stringify(rows)]);
   },
 
   // Runs `fn` in a transaction with the document row locked, then increments

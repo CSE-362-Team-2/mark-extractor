@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useMatches } from "react-router";
 import { useAuth } from "../context/auth.js";
+import DocumentsProvider from "../context/DocumentsProvider.jsx";
 import Brand from "./Brand.jsx";
 import HelpDialog from "./HelpDialog.jsx";
 import Icon from "./Icon.jsx";
@@ -20,7 +21,7 @@ export default function AppLayout() {
   const crumb = useMatches().at(-1)?.handle?.crumb;
 
   return (
-    <>
+    <DocumentsProvider>
       <aside className="sidebar">
         <Brand />
         <div className="workspace-tag">YOUR WORKSPACE</div>
@@ -82,6 +83,6 @@ export default function AppLayout() {
       </main>
 
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
-    </>
+    </DocumentsProvider>
   );
 }

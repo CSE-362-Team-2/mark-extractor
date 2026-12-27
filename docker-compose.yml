@@ -32,6 +32,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      extractor:
+        condition: service_healthy
     environment:
       # Empty values fall back to the defaults in server/src/config/env.ts.
       POSTGRES_HOST: db
@@ -49,9 +51,32 @@ services:
       RATE_LIMIT_LOGIN_MAX: ${RATE_LIMIT_LOGIN_MAX:-}
       RATE_LIMIT_GENERAL_MAX: ${RATE_LIMIT_GENERAL_MAX:-}
       RATE_LIMIT_DOCUMENTS_MAX: ${RATE_LIMIT_DOCUMENTS_MAX:-}
+      EXTRACTOR_URL: http://extractor:8001
       UPLOAD_DIR: /app/uploads
     volumes:
       - uploads_data:/app/uploads
+
+  # Internal: reads PDFs and images for the server. Never routed by Caddy.
+  extractor:
+    build:
+      context: ./extractor
+      dockerfile: Dockerfile
+    image: mark-extractor-extractor
+    ports:
+      - "127.0.0.1:8001:8001"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=4)",
+        ]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
 
   db:
     image: postgres:17-alpine

@@ -48,10 +48,16 @@ jobs:
           cd server
           pnpm install --frozen-lockfile
 
-      - name: Start PostgreSQL Container
+      # No network: the OCR models must already be inside the image.
+      - name: Test Extractor
+        run: |
+          docker build --target test -t mark-extractor-extractor-test ./extractor
+          docker run --rm --network none mark-extractor-extractor-test
+
+      - name: Start PostgreSQL and Extractor Containers
         run: |
           cp .env.example .env
-          docker compose up -d --wait db
+          docker compose up -d --build --wait db extractor
 
       - name: Seed Demo Data
         run: |

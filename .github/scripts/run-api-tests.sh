@@ -6,7 +6,8 @@ cd "$(dirname "$0")/../../server"
 
 failed=()
 for collection in tests/postman/*.json; do
-  pnpm dlx newman@6 run "$collection" || failed+=("$collection")
+  # Upload paths in the collections are relative to the working directory.
+  pnpm dlx newman@6 run "$collection" --working-dir tests/fixtures || failed+=("$collection")
 done
 
 if [ "${#failed[@]}" -gt 0 ]; then

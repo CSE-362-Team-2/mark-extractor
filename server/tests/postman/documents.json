@@ -1,0 +1,1193 @@
+{
+  "info": {
+    "name": "Documents",
+    "description": "Needs the extractor. Run with --working-dir tests/fixtures, where the uploaded files are.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Register the owner",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const unique = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;",
+              "pm.collectionVariables.set(\"email\", `documents_${unique}@example.com`);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"token\", pm.response.json().token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Document Tester\",\n  \"email\": \"{{email}}\",\n  \"password\": \"Password123!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Register the other user",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const unique = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;",
+              "pm.collectionVariables.set(\"email\", `documents_${unique}@example.com`);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"otherToken\", pm.response.json().token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Document Tester\",\n  \"email\": \"{{email}}\",\n  \"password\": \"Password123!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "List without a token: 401",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Error code is 200\", () => pm.expect(pm.response.json().errCode).to.eql(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/documents"
+      },
+      "response": []
+    },
+    {
+      "name": "Upload without a token: 401",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Error code is 200\", () => pm.expect(pm.response.json().errCode).to.eql(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/api/documents",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "sample-marksheet.pdf"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Upload an unsupported type: 415",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 415\", () => pm.response.to.have.status(415));",
+              "pm.test(\"Error code is 304\", () => pm.expect(pm.response.json().errCode).to.eql(304));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "notes.txt"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Upload an empty file: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 305\", () => pm.expect(pm.response.json().errCode).to.eql(305));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "empty.pdf"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Upload a text file named .pdf: 415",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 415\", () => pm.response.to.have.status(415));",
+              "pm.test(\"Error code is 307\", () => pm.expect(pm.response.json().errCode).to.eql(307));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "renamed.pdf"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Upload without a file: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 303\", () => pm.expect(pm.response.json().errCode).to.eql(303));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "force_ocr",
+              "type": "text",
+              "value": "true"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "List is empty",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Rejected uploads are not stored\", () => pm.expect(pm.response.json()).to.eql({ documents: [], count: 0 }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents"
+      },
+      "response": []
+    },
+    {
+      "name": "Upload a PDF",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));",
+              "const { document } = pm.response.json();",
+              "pm.collectionVariables.set(\"documentId\", document.id);",
+              "pm.test(\"Extraction is waiting\", () => pm.expect(document).to.include({ filename: \"sample-marksheet.pdf\", status: \"queued\", version: 0, row_count: 0 }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "sample-marksheet.pdf"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Poll the PDF until it is ready",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (Number(pm.collectionVariables.get(\"attempts\") || 0) > 0) setTimeout(() => {}, 500);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const { document } = pm.response.json();",
+              "const attempts = Number(pm.collectionVariables.get(\"attempts\") || 0) + 1;",
+              "if ([\"queued\", \"processing\", \"cancelling\"].includes(document.status) && attempts < 120) {",
+              "  pm.collectionVariables.set(\"attempts\", attempts);",
+              "  pm.execution.setNextRequest(pm.info.requestId);",
+              "  return;",
+              "}",
+              "pm.collectionVariables.set(\"attempts\", 0);",
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Status is ready\", () => pm.expect(document.status, document.error).to.eql(\"ready\"));",
+              "const expected = [[\"1001\", \"31\"], [\"1002\", \"36.5\"], [\"1003\", \"22\"], [\"1004\", \"18.5\"], [\"1005\", \"27\"], [\"1006\", \"40\"], [\"1007\", \"15\"], [\"1008\", \"33.5\"], [\"1009\", \"24\"], [\"1010\", \"29.5\"], [\"1011\", \"38\"], [\"1012\", \"9\"]];",
+              "pm.test(\"Every roll is paired with its mark\", () => pm.expect(document.records.map((r) => [r.roll, r.mark])).to.eql(expected));",
+              "pm.test(\"Counts and version\", () => pm.expect(document).to.include({ version: 1, page_count: 1, row_count: 12, review_count: 0, verified_count: 0, error: null }));",
+              "pm.test(\"Records have a derived status\", () => pm.expect(document.records.every((r) => r.status === \"Ready\" && r.max_mark === 40)).to.be.true);",
+              "pm.test(\"Default settings\", () => {",
+              "  pm.expect(document).to.include({ max_mark: null, allow_fractions: true, export_columns: null });",
+              "  pm.expect(document.absent_codes).to.eql([]);",
+              "  pm.expect(document.warnings).to.eql([]);",
+              "});",
+              "pm.test(\"Page has its layout but never its words\", () => {",
+              "  const page = document.pages[0];",
+              "  pm.expect(page).to.have.all.keys(\"number\", \"method\", \"width\", \"height\", \"layout\", \"mark_candidates\", \"notes\");",
+              "  pm.expect(page.method).to.eql(\"PDF text\");",
+              "  pm.expect(page.layout.label).to.eql(\"Total (40)\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "List shows the document",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { documents, count } = pm.response.json();",
+              "pm.test(\"One summary\", () => pm.expect([documents.length, count]).to.eql([1, 1]));",
+              "pm.test(\"Summary has counts but no records\", () => {",
+              "  pm.expect(documents[0]).to.have.all.keys(\"id\", \"filename\", \"status\", \"progress\", \"error\", \"version\", \"page_count\", \"row_count\", \"review_count\", \"created_at\", \"updated_at\");",
+              "  pm.expect(documents[0]).to.include({ id: pm.collectionVariables.get(\"documentId\"), status: \"ready\", page_count: 1, row_count: 12 });",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents"
+      },
+      "response": []
+    },
+    {
+      "name": "Page image",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Is a private PNG\", () => {",
+              "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.eql(\"image/png\");",
+              "  pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"private\");",
+              "  pm.expect(pm.response.stream.slice(1, 4).toString()).to.eql(\"PNG\");",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/pages/1"
+      },
+      "response": []
+    },
+    {
+      "name": "Missing page: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 312\", () => pm.expect(pm.response.json().errCode).to.eql(312));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/pages/2"
+      },
+      "response": []
+    },
+    {
+      "name": "Original file",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Is the private PDF\", () => {",
+              "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.eql(\"application/pdf\");",
+              "  pm.expect(pm.response.headers.get(\"Cache-Control\")).to.include(\"private\");",
+              "  pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.include(\"sample-marksheet.pdf\");",
+              "  pm.expect(pm.response.text().startsWith(\"%PDF-\")).to.be.true;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/source"
+      },
+      "response": []
+    },
+    {
+      "name": "Cancel a finished extraction: 409",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Error code is 310\", () => pm.expect(pm.response.json().errCode).to.eql(310));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/cancel"
+      },
+      "response": []
+    },
+    {
+      "name": "Unknown document: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 300\", () => pm.expect(pm.response.json().errCode).to.eql(300));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/not-an-id"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user opens the document: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 300\", () => pm.expect(pm.response.json().errCode).to.eql(300));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user opens the page image of the document: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 300\", () => pm.expect(pm.response.json().errCode).to.eql(300));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/pages/1"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user downloads the document: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 300\", () => pm.expect(pm.response.json().errCode).to.eql(300));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/source"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user cancels the document: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 300\", () => pm.expect(pm.response.json().errCode).to.eql(300));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/cancel"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user deletes the document: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 300\", () => pm.expect(pm.response.json().errCode).to.eql(300));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user's list is empty",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Nothing is listed\", () => pm.expect(pm.response.json().count).to.eql(0));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents"
+      },
+      "response": []
+    },
+    {
+      "name": "Upload a scanned image",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));",
+              "const { document } = pm.response.json();",
+              "pm.collectionVariables.set(\"scanId\", document.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "sample-scan.png"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Poll the scan until it is ready",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (Number(pm.collectionVariables.get(\"attempts\") || 0) > 0) setTimeout(() => {}, 500);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const { document } = pm.response.json();",
+              "const attempts = Number(pm.collectionVariables.get(\"attempts\") || 0) + 1;",
+              "if ([\"queued\", \"processing\", \"cancelling\"].includes(document.status) && attempts < 120) {",
+              "  pm.collectionVariables.set(\"attempts\", attempts);",
+              "  pm.execution.setNextRequest(pm.info.requestId);",
+              "  return;",
+              "}",
+              "pm.collectionVariables.set(\"attempts\", 0);",
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Status is ready\", () => pm.expect(document.status, document.error).to.eql(\"ready\"));",
+              "const expected = [[\"1001\", \"31\"], [\"1002\", \"36.5\"], [\"1003\", \"22\"], [\"1004\", \"18.5\"], [\"1005\", \"27\"], [\"1006\", \"40\"], [\"1007\", \"15\"], [\"1008\", \"33.5\"], [\"1009\", \"24\"], [\"1010\", \"29.5\"], [\"1011\", \"38\"], [\"1012\", \"9\"]];",
+              "pm.test(\"Every roll is paired with its mark\", () => pm.expect(document.records.map((r) => [r.roll, r.mark])).to.eql(expected));",
+              "pm.test(\"OCR readings need a review\", () => {",
+              "  pm.expect(document.review_count).to.eql(12);",
+              "  pm.expect(document.records[0]).to.deep.include({ method: \"Local OCR\", status: \"Needs review\", issues: [\"Verify OCR reading\"] });",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{scanId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Upload a PDF with forced OCR",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));",
+              "const { document } = pm.response.json();",
+              "pm.collectionVariables.set(\"runningId\", document.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "sample-marksheet.pdf"
+            },
+            {
+              "key": "force_ocr",
+              "type": "text",
+              "value": "true"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Upload another one behind it",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));",
+              "const { document } = pm.response.json();",
+              "pm.collectionVariables.set(\"queuedId\", document.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "sample-marksheet.pdf"
+            },
+            {
+              "key": "force_ocr",
+              "type": "text",
+              "value": "true"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Cancel the waiting document",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Cancelled at once\", () => pm.expect(pm.response.json().document.status).to.eql(\"cancelled\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{queuedId}}/cancel"
+      },
+      "response": []
+    },
+    {
+      "name": "Delete the running document: 409",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Error code is 311\", () => pm.expect(pm.response.json().errCode).to.eql(311));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{runningId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Cancel the running document",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Is stopping\", () => pm.expect(pm.response.json().document.status).to.eql(\"cancelling\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{runningId}}/cancel"
+      },
+      "response": []
+    },
+    {
+      "name": "Poll until it is cancelled",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (Number(pm.collectionVariables.get(\"attempts\") || 0) > 0) setTimeout(() => {}, 500);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const { document } = pm.response.json();",
+              "const attempts = Number(pm.collectionVariables.get(\"attempts\") || 0) + 1;",
+              "if ([\"queued\", \"processing\", \"cancelling\"].includes(document.status) && attempts < 120) {",
+              "  pm.collectionVariables.set(\"attempts\", attempts);",
+              "  pm.execution.setNextRequest(pm.info.requestId);",
+              "  return;",
+              "}",
+              "pm.collectionVariables.set(\"attempts\", 0);",
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Status is cancelled\", () => pm.expect(document.status, document.error).to.eql(\"cancelled\"));",
+              "pm.test(\"Nothing was saved\", () => pm.expect(document).to.include({ version: 0, page_count: 0, row_count: 0 }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{runningId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Delete the PDF",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Delete the scan",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{scanId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Delete the cancelled document",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{runningId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Delete the document that never started",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{queuedId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Deleted document: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 300\", () => pm.expect(pm.response.json().errCode).to.eql(300));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Deleted page image: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 300\", () => pm.expect(pm.response.json().errCode).to.eql(300));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/pages/1"
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    }
+  ]
+}
