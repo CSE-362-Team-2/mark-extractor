@@ -18,6 +18,24 @@ const recordStatus = (record: MarkRecord): RecordStatus => {
   return record.reviewed ? "Reviewed" : "Ready";
 };
 
+// Throws HttpError 409 when it is not ready, or `version` is not the current one.
+export const assertEditable = (document: DocumentRow, version: number): void => {
+  if (document.status !== "ready") {
+    throw new HttpError(
+      409,
+      301,
+      "Wait for extraction to finish before editing or exporting",
+    );
+  }
+  if (document.version !== version) {
+    throw new HttpError(
+      409,
+      302,
+      "This document changed in another tab. Refresh it before saving your changes",
+    );
+  }
+};
+
 export const DocumentModel = {
   // Null when the document does not exist or belongs to someone else.
   async findOwned(id: string, userId: number): Promise<DocumentRow | null> {
@@ -290,20 +308,7 @@ export const DocumentModel = {
       );
       const document: DocumentRow | undefined = res.rows[0];
       if (!document) throw new HttpError(404, 300, "Document not found");
-      if (document.status !== "ready") {
-        throw new HttpError(
-          409,
-          301,
-          "Wait for extraction to finish before editing or exporting",
-        );
-      }
-      if (document.version !== version) {
-        throw new HttpError(
-          409,
-          302,
-          "This document changed in another tab. Refresh it before saving your changes",
-        );
-      }
+      assertEditable(document, version);
       await fn(client, document);
       await client.query(
         `UPDATE documents SET version = version + 1, updated_at = NOW() WHERE id = $1`,
