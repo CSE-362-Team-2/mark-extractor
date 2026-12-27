@@ -34,7 +34,7 @@ export default function AuthCard({
 
   return (
     <div className="auth-page auth-scene">
-      <PointField shape="scatter" count={360} />
+      <PointField shape="scatter" count={450} />
       <button className="theme-toggle auth-theme-toggle" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
         <Icon name={theme === "dark" ? "sun" : "moon"} />
         <span>{theme === "dark" ? "Light" : "Dark"}</span>
