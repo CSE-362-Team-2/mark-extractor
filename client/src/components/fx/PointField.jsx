@@ -11,6 +11,7 @@ export default function PointField({
   scan = false,
   alert = false,
   text = "",
+  palette = "default",
   area,
   count,
 }) {
@@ -27,8 +28,8 @@ export default function PointField({
   }, []);
 
   useEffect(() => {
-    field.current.set({ shape, progress, scan, alert, text });
-  }, [shape, progress, scan, alert, text]);
+    field.current.set({ shape, progress, scan, alert, text, palette });
+  }, [shape, progress, scan, alert, text, palette]);
 
   return <canvas ref={canvas} className="point-field" aria-hidden="true" />;
 }

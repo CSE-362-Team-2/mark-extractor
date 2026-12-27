@@ -7,6 +7,7 @@ const ROLL = 1;
 const MARK = 2;
 const ALERT = 3;
 const COLORS = ["#edeae4", "#86dcae", "#f2bd61", "#ee8f7d"];
+const FOREST_COLORS = ["#16402b", "#5fae80", "#8a6420", "#8a4638"];
 // Pure colours on the hidden canvas, so a pixel can be read back as a kind.
 const INK = ["#ffffff", "#00ff00", "#0000ff"];
 
@@ -129,7 +130,7 @@ const sample = (width, height, count, box, draw) => {
 export function createPointField(canvas, { count = 2400 } = {}) {
   const ctx = canvas.getContext("2d");
   const still = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let options = { shape: "sheet", progress: 0, scan: false, alert: false, text: "", area: null };
+  let options = { shape: "sheet", progress: 0, scan: false, alert: false, text: "", area: null, palette: "default" };
   let width = 0;
   let height = 0;
   let home = null; // where the points gather
@@ -250,9 +251,10 @@ export function createPointField(canvas, { count = 2400 } = {}) {
       buckets[point.kind][level].push(point, lit);
     });
     buckets.forEach((levels, kind) => {
-      ctx.fillStyle = COLORS[kind];
+      ctx.fillStyle = (options.palette === "forest" ? FOREST_COLORS : COLORS)[kind];
       levels.forEach((entries, level) => {
-        ctx.globalAlpha = [home ? 0.5 : 0.28, home ? 0.82 : 0.5, 1][level];
+        const alpha = options.palette === "forest" ? [0.78, 0.92, 1] : [home ? 0.5 : 0.28, home ? 0.82 : 0.5, 1];
+        ctx.globalAlpha = alpha[level];
         for (let i = 0; i < entries.length; i += 2) {
           const point = entries[i];
           const size = entries[i + 1] ? point.size + 0.9 : point.size;
