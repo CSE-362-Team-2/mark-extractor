@@ -375,11 +375,6 @@
   align-items: center;
 }
 
-#libraryList .recent-item {
-  border: 1px solid var(--line);
-  margin-bottom: 8px;
-}
-
 .global-drop {
   display: none;
   position: fixed;
@@ -618,4 +613,24 @@
 .password-field input:focus {
   outline: 2px solid #b8cfaa;
   outline-offset: 1px;
+}
+
+.recent-item {
+  text-decoration: none;
+}
+
+.library-section {
+  margin-top: 40px;
+}
+
+.library-name {
+  overflow-wrap: anywhere;
+}
+
+.data-table .icon-button:disabled {
+  opacity: .35;
+}
+
+dialog .indeterminate {
+  width: 100%;
 }
