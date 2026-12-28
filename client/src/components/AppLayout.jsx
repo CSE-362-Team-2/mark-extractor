@@ -30,9 +30,10 @@ export default function AppLayout() {
     const onKeyDown = (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setPaletteOpen((value) => !value);
+        // Never open it on top of another dialog.
+        const busy = document.querySelector("dialog[open]:not(.command-palette)");
+        setPaletteOpen((value) => !value && !busy);
       }
-      if (event.key === "Escape") setPaletteOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -99,7 +100,7 @@ export default function AppLayout() {
               <span>{theme === "dark" ? "Light" : "Dark"}</span>
             </button>
             <button className="palette-trigger" onClick={() => setPaletteOpen(true)} aria-label="Open command palette">
-              <Icon name="search" /><span>Quick find</span><kbd>⌘ K</kbd>
+              <Icon name="search" /><span>Quick find</span><kbd>Ctrl K</kbd>
             </button>
             {user.role === "admin" && (
               <Link className="text-button mobile-only" to="/admin">

@@ -30,14 +30,19 @@ export default function CommandPalette({ open, onClose }) {
     };
   }, [open]);
 
-  const choose = (index) => {
-    const document = results[index];
-    if (document) navigate(`/documents/${document.id}`);
-    else if (!query.trim() && index === 0) {
+  // Without a search, the first row is "New document" and the documents follow.
+  const offset = query.trim() ? 0 : 1;
+  const lastRow = Math.max(results.length + offset - 1, 0);
+
+  const choose = (row) => {
+    if (row < offset) {
       onClose();
       openUpload();
       return;
-    } else navigate("/");
+    }
+    const document = results[row - offset];
+    if (!document) return;
+    navigate(`/documents/${document.id}`);
     onClose();
   };
 
@@ -49,11 +54,6 @@ export default function CommandPalette({ open, onClose }) {
       aria-label="Command palette"
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
-      onKeyDown={(event) => {
-        if (event.key === "ArrowDown") { event.preventDefault(); setSelected((value) => Math.min(value + 1, results.length)); }
-        if (event.key === "ArrowUp") { event.preventDefault(); setSelected((value) => Math.max(value - 1, 0)); }
-        if (event.key === "Enter") { event.preventDefault(); choose(selected); }
-      }}
     >
       <div className="command-box">
         <div className="command-search">
@@ -62,13 +62,18 @@ export default function CommandPalette({ open, onClose }) {
             ref={input}
             value={query}
             onChange={(event) => { setQuery(event.target.value); setSelected(0); }}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown") { event.preventDefault(); setSelected((value) => Math.min(value + 1, lastRow)); }
+              if (event.key === "ArrowUp") { event.preventDefault(); setSelected((value) => Math.max(value - 1, 0)); }
+              if (event.key === "Enter") { event.preventDefault(); choose(selected); }
+            }}
             placeholder="Search documents or jump to an action…"
             aria-label="Search documents or actions"
           />
           <kbd>ESC</kbd>
         </div>
         <div className="command-results" role="listbox" aria-label="Commands and documents">
-          {!query.trim() && (
+          {offset === 1 && (
             <button className={`command-row command-action${selected === 0 ? " selected" : ""}`} onMouseEnter={() => setSelected(0)} onClick={() => choose(0)}>
               <span className="command-icon"><Icon name="plus" /></span>
               <span><strong>New document</strong><small>Upload a marksheet for extraction</small></span>
@@ -78,7 +83,7 @@ export default function CommandPalette({ open, onClose }) {
           <div className="command-label">{query.trim() ? "MATCHING DOCUMENTS" : "YOUR DOCUMENTS"}</div>
           <AnimatePresence initial={false} mode="popLayout">
             {results.map((document, index) => {
-              const row = index + (query.trim() ? 0 : 1);
+              const row = index + offset;
               return (
                 <motion.div key={document.id} layout initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }}>
                   <Link

@@ -28,15 +28,17 @@ const STEPS = [
 
 export default function LibraryPage() {
   const { importFile, openUpload, documents, loading } = useDocuments();
-  const returning = !loading && documents.length > 0;
+  // The introduction is for an empty library. Wait for the answer before showing it.
+  const empty = !loading && documents.length === 0;
+  const returning = documents.length > 0;
   return (
     <>
       <PageHeading
-        eyebrow={returning ? "YOUR WORKSPACE" : "A LITTLE LESS DATA ENTRY"}
-        title={returning ? "Your documents." : "From marksheet to spreadsheet."}
-        description={returning
-          ? "Pick up where you left off, or bring in another marksheet."
-          : "Extract rolls and marks. Check the details. Get on with your day."}
+        eyebrow={empty ? "A LITTLE LESS DATA ENTRY" : "YOUR WORKSPACE"}
+        title={empty ? "From marksheet to spreadsheet." : "Your documents."}
+        description={empty
+          ? "Extract rolls and marks. Check the details. Get on with your day."
+          : "Pick up where you left off, or bring in another marksheet."}
       >
         <button className="button secondary" onClick={() => openUpload()}>
           <Icon name="plus" />
@@ -44,7 +46,7 @@ export default function LibraryPage() {
         </button>
       </PageHeading>
 
-      {!returning && (
+      {empty && (
         <motion.div
           className="home-grid"
           initial={{ opacity: 0, y: 18 }}

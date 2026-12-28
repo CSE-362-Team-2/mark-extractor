@@ -13,6 +13,16 @@
   color: var(--ink);
 }
 
+/* Read by screen readers, not shown. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 body {
   background:
     radial-gradient(ellipse at 80% -12%, #e1ebdf 0, transparent 34rem),
@@ -325,7 +335,7 @@ h1, h2, h3, .brand {
   width: auto;
   height: auto;
   border-radius: inherit;
-  background: conic-gradient(from 0deg, transparent 0 78%, #72bd84 84%, #e0c274 87%, transparent 91% 100%);
+  background: conic-gradient(from var(--beam-angle), transparent 0 78%, #72bd84 84%, #e0c274 87%, transparent 91% 100%);
   filter: drop-shadow(0 0 5px #6ca67c77);
   animation: beam-rotate 8s linear infinite;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
@@ -344,7 +354,9 @@ dialog::backdrop { animation: backdrop-in .24s ease both; }
 .form-error { animation: error-in .2s ease both; }
 
 @keyframes art-float { 0%,100% { translate: 0 0; } 50% { translate: 0 -5px; } }
-@keyframes beam-rotate { to { transform: rotate(1turn); } }
+/* Turning the gradient, not the element, keeps the light on the border. */
+@property --beam-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes beam-rotate { to { --beam-angle: 1turn; } }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes skeleton-sheen { to { background-position: -220% 0; } }
@@ -736,7 +748,8 @@ html[data-theme="dark"] .metric-review strong { color: #e2be77; }
   .progress-copy { width: 54%; }
 }
 @media (max-width: 1020px) {
-  .section-heading { align-items: flex-start; flex-direction: column; }
+  /* The extra class wins over upload.css, which loads later. */
+  .library-section .section-heading { align-items: flex-start; flex-direction: column; }
   .library-tools { width: 100%; }
   .library-search { flex: 1; }
   .library-search input { width: 100%; }
@@ -748,7 +761,11 @@ html[data-theme="dark"] .metric-review strong { color: #e2be77; }
   .progress-copy { width: 100%; }
   .progress-actions { justify-content: center; }
   .section-heading { gap: 13px; }
+  .topbar .topbar-right { gap: 8px; flex-shrink: 0; }
+  .topbar .theme-toggle > span:last-child, .topbar .palette-trigger kbd { display: none; }
+  .topbar .topbar-right .text-button { white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .upload-art, .table-skeleton span, .border-beam > span { animation: none; }
+  .upload-art, .table-skeleton span { animation: none; }
+  .border-beam { display: none; }
 }

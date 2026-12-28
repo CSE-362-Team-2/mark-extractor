@@ -79,7 +79,8 @@ export default function DocumentsProvider({ children }) {
     form.set("file", file);
     form.set("force_ocr", String(upload?.forceOcr ?? false));
     if (upload?.password) form.set("password", upload.password);
-    setUpload((current) => ({ ...current, uploading: file.name }));
+    // A dropped file starts an upload without the dialog, so fill in its options.
+    setUpload((current) => ({ forceOcr: false, password: "", ...current, uploading: file.name }));
     setUploadError("");
     try {
       const { document } = await api("/api/documents", { method: "POST", body: form });
@@ -154,8 +155,10 @@ export default function DocumentsProvider({ children }) {
         return true;
       },
       importFile: (file) => importRef.current(file),
-      openUpload: ({ forceOcr = false } = {}) =>
-        (setUploadError(""), setUpload({ forceOcr, password: "", uploading: "" })),
+      openUpload: ({ forceOcr = false } = {}) => {
+        setUploadError("");
+        setUpload({ forceOcr, password: "", uploading: "" });
+      },
     }),
     [documents, loading, error, load, confirm, toast],
   );

@@ -37,6 +37,7 @@ export default function DocumentTable() {
               <option value="ready">Ready</option>
               <option value="queued">Queued</option>
               <option value="processing">Processing</option>
+              <option value="cancelling">Cancelling</option>
               <option value="error">Needs attention</option>
               <option value="cancelled">Cancelled</option>
             </select>
@@ -62,7 +63,7 @@ export default function DocumentTable() {
         </p>
       )}
       {!loading && documents.length > 0 && filtered.length === 0 && (
-        <div className="library-empty">No documents match “{query || status}”.</div>
+        <div className="library-empty">No documents match your search and filter.</div>
       )}
       {!loading && filtered.length > 0 && (
         <div className="data-table">
