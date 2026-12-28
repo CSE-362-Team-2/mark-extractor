@@ -1,0 +1,255 @@
+# 6. Review and concurrency
+
+[Handbook](README.md) · Previous: [Upload and extraction jobs](05-upload-and-jobs.md) · Next: [Spreadsheet export](07-export.md)
+
+This chapter contains the most interesting backend idea of the project: how to save safely when the same document is open twice.
+
+## The problem: lost updates
+
+1. Tab A and tab B both load the document.
+2. Tab A corrects Amina's mark and saves.
+3. Tab B still shows the old data. It corrects Borhan's mark and saves everything it knows.
+4. Amina's correction is silently gone.
+
+There are two classic answers:
+
+| | Pessimistic locking | Optimistic locking |
+| :-- | :-- | :-- |
+| Idea | Lock while someone edits | Let everyone edit, check when saving |
+| Good for | Frequent conflicts | Rare conflicts |
+| Problem | Someone locks and goes to lunch | The second person must repeat the change |
+
+People rarely edit the same marksheet at once, so we use **optimistic locking with a version number**.
+
+## The version
+
+Each document has a `version`. The client sends the version it saw. The server saves only if it is still the current one, then increases it. A stale version gives **409 Conflict** and changes nothing.
+
+[`server/src/models/documentModel.ts`](../../server/src/models/documentModel.ts)
+
+```ts
+export const assertEditable = (document: DocumentRow, version: number): void => {
+  if (document.status !== "ready") {
+    throw new HttpError(
+      409,
+      301,
+      "Wait for extraction to finish before editing or exporting",
+    );
+  }
+  if (document.version !== version) {
+    throw new HttpError(
+      409,
+      302,
+      "This document changed in another tab. Refresh it before saving your changes",
+    );
+  }
+};
+```
+
+## `mutate`: the only way to change a document
+
+[`server/src/models/documentModel.ts`](../../server/src/models/documentModel.ts)
+
+```ts
+async mutate(
+  id: string,
+  userId: number,
+  version: number,
+  fn: (client: PoolClient, document: DocumentRow) => Promise<void>,
+): Promise<DocumentDetail> {
+  if (!UUID.test(id)) throw new HttpError(404, 300, "Document not found");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const res = await client.query(
+      `SELECT * FROM documents WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+      [id, userId],
+    );
+    const document: DocumentRow | undefined = res.rows[0];
+    if (!document) throw new HttpError(404, 300, "Document not found");
+    assertEditable(document, version);
+    await fn(client, document);
+    await client.query(
+      `UPDATE documents SET version = version + 1, updated_at = NOW() WHERE id = $1`,
+      [id],
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+  const detail = await this.getDetail(id, userId);
+  if (!detail) throw new HttpError(404, 300, "Document not found");
+  return detail;
+},
+```
+
+Step by step:
+
+1. `BEGIN` starts a transaction.
+2. `SELECT … FOR UPDATE` loads the document **and locks its row**. A second transaction that wants the same row must wait here.
+3. `assertEditable` compares the status and version.
+4. `fn` makes the actual change. Each controller passes its own function.
+5. The version increases and `COMMIT` makes everything visible at once.
+6. Any error leads to `ROLLBACK`, so nothing is half saved.
+
+**Why both a lock and a version?** They solve different problems. The version covers the minutes in which a person looks at the page. The lock covers the milliseconds between checking the version and saving. Without the lock, two requests could both read version 4, both decide "fine", and both save.
+
+```mermaid
+sequenceDiagram
+    participant A as Request A (version 4)
+    participant D as PostgreSQL
+    participant B as Request B (version 4)
+    A->>D: BEGIN, SELECT FOR UPDATE
+    D-->>A: version 4, row locked
+    B->>D: BEGIN, SELECT FOR UPDATE
+    Note over B,D: B waits
+    A->>D: save, version = 5, COMMIT
+    D-->>B: row with version 5
+    B->>D: 4 is not 5: ROLLBACK
+    Note over B: 409 Conflict
+```
+
+When B gets the lock, PostgreSQL gives it the newest committed row. This is how its default isolation level, **Read Committed**, behaves with `FOR UPDATE`.
+
+**We tested it:** of five and of six simultaneous saves with the same version, exactly one succeeded each time. The others got 409, and the version rose by one.
+
+**Deadlock?** A deadlock needs two transactions that each hold what the other wants. Ours lock a single document row first, so they form a simple line.
+
+## The pattern of every edit
+
+[`server/src/controllers/reviewController.ts`](../../server/src/controllers/reviewController.ts)
+
+```ts
+export const updateRow = async (c: ReviewContext) => {
+  const body = await parseBody(c.req.json());
+  const version = parseVersion(body);
+  const values = parseRow(body);
+  const document = await editableDocument(c, version);
+
+  const rowId = c.req.param("rowId");
+  const records = await DocumentModel.getRecords(document.id);
+  const row = records.find((record) => record.id === rowId);
+  if (!row) throw rowNotFound();
+  Object.assign(row, values);
+
+  const saved = await validated(records, document);
+  const detail = await DocumentModel.mutate(
+    document.id,
+    document.user_id,
+    version,
+    (client) => RecordModel.replaceAll(client, document.id, saved),
+  );
+  return c.json({ document: detail }, 200);
+};
+```
+
+Read, ask the extractor, then write in `mutate`.
+
+**Why is the extractor called before the transaction?** A slow or stuck service would keep the row locked and a pool connection busy. We check the version before the call (to fail early) and again inside `mutate` (to be correct).
+
+**Why are all rows validated and saved for one edit?** Issues depend on other rows. If two rows have roll 1002 and one is corrected, the warning must disappear from **both**. A few hundred rows are cheap to replace, and the result is always consistent.
+
+**Why does an invalid value get saved?** If someone types a roll that already exists, we save it and show the issue. The teacher may be about to fix the other row. Refusing would force an order of work on them. Wrong *formats* (not text, too long) are refused with 400.
+
+**Is it safe that the extractor is asked with data read before the lock?** Yes. If anything changed in between, the version changed too, and `mutate` refuses.
+
+## Adding and deleting rows
+
+- A new row gets the id `manual-<uuid>`, the method `Manual`, empty raw readings and confidence 1.
+- It is appended at the end. `position` keeps that order.
+- Deleting a row also removes its export overrides, because they are stored by row id:
+
+[`server/src/models/recordModel.ts`](../../server/src/models/recordModel.ts)
+
+```ts
+async removeOverrides(
+  client: PoolClient,
+  documentId: string,
+  rowIds: string[],
+): Promise<void> {
+  const query = `
+    UPDATE documents SET export_overrides = export_overrides - $2::text[]
+    WHERE id = $1
+  `;
+  await client.query(query, [documentId, rowIds]);
+},
+```
+
+`export_overrides - $2::text[]` removes several keys from a JSONB object. The change happens in the database, so no other key can be lost.
+
+## Settings
+
+`max_mark`, `absent_codes` and `allow_fractions` affect validation. PATCH means that omitted fields stay the same, so the code separates two cases:
+
+- `undefined`: not sent, keep the old value
+- `null` for `max_mark`: clear it, and use the maximum from the column header
+
+[`server/src/utils/reviewInput.ts`](../../server/src/utils/reviewInput.ts)
+
+```ts
+export const parseSettings = (body: Body): SettingsChange => {
+  const change: SettingsChange = {};
+  const { max_mark, absent_codes, allow_fractions } = body;
+
+  if (max_mark !== undefined) {
+    if (max_mark !== null && !isPositive(max_mark)) {
+      throw new HttpError(
+        400,
+        357,
+        "The maximum mark must be a positive number, or null to clear it",
+      );
+    }
+    change.max_mark = max_mark;
+  }
+```
+
+After a change, all rows are validated with the new rules and saved in the same transaction as the settings.
+
+## Re-extraction
+
+If the wrong column was chosen, the user selects another or draws one. The file is **not** read again. The words and page images are already stored, so usually only the search for columns and rows is repeated.
+
+| Scope | Meaning | What is replaced |
+| :-- | :-- | :-- |
+| `page` | Use this layout on this page | The rows of this page |
+| `all` | Use these columns on every page | All rows |
+| `auto` | Detect the columns again | All rows |
+
+[`server/src/controllers/reviewController.ts`](../../server/src/controllers/reviewController.ts)
+
+```ts
+  const detail = await DocumentModel.mutate(
+    document.id,
+    document.user_id,
+    version,
+    async (client, { export_columns }) => {
+      await RecordModel.updatePages(client, document.id, result.pages);
+      await RecordModel.replaceAll(client, document.id, result.records);
+      await RecordModel.saveWarnings(client, document.id, result.warnings);
+      if (scope === "page") {
+        const replaced = records.filter((record) => record.page === page);
+        const rowIds = replaced.map((record) => record.id);
+        await RecordModel.removeOverrides(client, document.id, rowIds);
+      } else {
+        await RecordModel.clearOverrides(client, document.id);
+      }
+      if (export_columns) {
+        const columns = withNewRegions(export_columns, result.pages);
+        await RecordModel.saveExportColumns(client, document.id, columns);
+      }
+    },
+  );
+  return c.json({ document: detail }, 200);
+};
+```
+
+Everything that depends on the old rows is updated in the same transaction: pages, rows, warnings, overrides of replaced rows, and the regions of the Roll and Marks columns in the saved export.
+
+Manual rows on replaced pages are deleted too, so the client asks for confirmation first.
+
+## What the client does with a 409
+
+It loads the newest version, shows it, and says that the change was not saved. The typed values stay in the dialog, so the user can compare and save again. We never merge automatically: only a person can decide which mark is right.

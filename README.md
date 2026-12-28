@@ -14,44 +14,85 @@ Browser -> Caddy -> client (static files)
                                     -> extractor (internal only)
 ```
 
-## Prerequisites
+## Run locally
 
-- **[Docker](https://www.docker.com/)** and **Docker Compose**
-- For development: **[Node.js](https://nodejs.org/)** v22 or higher and **[pnpm](https://pnpm.io/)** (`corepack enable`)
+You only need [Git](https://git-scm.com/) and [Docker](https://docs.docker.com/get-started/get-docker/) with Docker Compose and Buildx. Docker Desktop for Windows and macOS includes both, and must be running. On Linux, some distributions package them separately, for example as `docker-compose` and `docker-buildx`.
 
-## Run everything with Docker
+**1. Get the code and create the settings file.**
 
 ```bash
+git clone https://github.com/CSE-362-Team-2/mark-extractor.git
+cd mark-extractor
 cp .env.example .env
+```
+
+In the Windows Command Prompt, use `copy .env.example .env` instead. The example values work as they are.
+
+**2. Optional: add an admin account.** Fill in these two lines in `.env` to be able to open the Users page:
+
+```
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=admin12345
+```
+
+**3. Build and start.**
+
+```bash
 docker compose up -d --build
 ```
 
-Open `http://localhost` and create an account. To get an admin account as well, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` before starting.
+The first build downloads the dependencies, so it needs internet and takes a few minutes. After that, the app also runs offline.
+
+**4. Open <http://localhost>**, choose to create an account, and upload a marksheet. Two samples with invented students are included:
+
+- [`server/tests/fixtures/sample-marksheet.pdf`](server/tests/fixtures/sample-marksheet.pdf), a printed PDF
+- [`server/tests/fixtures/sample-scan.png`](server/tests/fixtures/sample-scan.png), a scan that is read with OCR
+
+Check the rows beside the original, then choose **Export** to build the spreadsheet and download it as Excel or CSV. The [five-minute lab demo](docs/DEMO.md) walks through every feature. The [handbook](docs/handbook/README.md) explains how everything works, with a question bank.
+
+### Stop, restart and reset
 
 ```bash
-docker compose logs -f server   # follow the server logs
-docker compose down             # stop
-docker compose down -v          # stop and delete the database and uploads
+docker compose stop      # pause, keeps everything
+docker compose start     # continue
+docker compose down      # remove the containers, keeps accounts and documents
+docker compose down -v   # also delete all accounts and documents
 ```
+
+### If something goes wrong
+
+Start with `docker compose ps` and `docker compose logs server`.
+
+| Problem | What to do |
+| :-- | :-- |
+| `Copy .env.example to .env first` | Create `.env` as in step 1. |
+| `the --mount option requires BuildKit` | Install Docker Buildx, then build again. |
+| Port 80 or 443 is already in use | Stop the other program. Or, for port 80, change `"80:80"` to `"8080:80"` under `caddy` in `docker-compose.yml` and open <http://localhost:8080>. |
+| Port 5000 is already in use | On macOS this is often AirPlay Receiver, which can be turned off in System Settings. |
+| Port 5432 is already in use | Set another `POSTGRES_PORT` in `.env`, for example `5433`. |
+| The server cannot log in to the database after `POSTGRES_PASSWORD` was changed | The database keeps its first password. Restore the old value, or run `docker compose down -v` to start again without any data. |
 
 ## Development
 
+To change the code with live reload, run the database and extractor in Docker and the other two parts directly. This also needs [Node.js](https://nodejs.org/) 22 or higher and [pnpm](https://pnpm.io/installation).
+
 ```bash
-cp .env.example .env
+docker compose stop server            # only if the full app is running: both use port 5000
 docker compose up -d --build db extractor
 
 cd server
 pnpm install
 pnpm seed      # demo accounts and two sample documents
 pnpm dev       # http://localhost:5000
-
-# in a second terminal
-cd client
-pnpm install
-pnpm dev       # http://localhost:5173, proxies /api to the server
 ```
 
-Stop the Docker server first if it is running (`docker compose stop server`): both use port 5000.
+In a second terminal, from the repository root:
+
+```bash
+cd client
+pnpm install
+pnpm dev       # open http://localhost:5173, which proxies /api to the server
+```
 
 `pnpm seed` can be run again at any time to reset the sample documents. It creates:
 

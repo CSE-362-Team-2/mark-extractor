@@ -1276,3 +1276,78 @@
 tr.low-confidence td:first-child {
   box-shadow: inset 2px 0 #d3a452;
 }
+
+.page-error {
+  position: absolute;
+  inset: 40% 12px auto;
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #a4594a;
+}
+
+.validation-settings form>div+label {
+  margin-top: 12px;
+}
+
+.validation-settings .checkbox-option {
+  display: flex;
+}
+
+.validation-settings .checkbox-option input {
+  flex: none;
+  width: auto;
+}
+
+/* The buttons are inline content, so a narrow cell would end in an ellipsis. */
+.table-scroll td:nth-child(n+4) {
+  padding-left: 6px;
+  padding-right: 6px;
+  text-overflow: clip;
+}
+
+@media (max-width: 760px) {
+  .results-tools .filter-tabs {
+    grid-column: 1/-1;
+    gap: 12px;
+  }
+
+  .results-tools .filter-tab {
+    font-size: 11px;
+  }
+
+  .results-tools .search-field {
+    grid-area: 2/1;
+  }
+
+  .results-tools .search-field kbd {
+    display: none;
+  }
+
+  .table-scroll th,
+  .table-scroll td {
+    padding-left: 12px;
+    padding-right: 4px;
+  }
+
+  .table-scroll th:nth-child(1) {
+    width: 27%;
+  }
+
+  .table-scroll th:nth-child(2) {
+    width: 17%;
+  }
+
+  .table-scroll th:nth-child(3) {
+    width: auto;
+  }
+
+  .table-scroll th:nth-child(4) {
+    width: 50px;
+  }
+
+  .table-scroll th:nth-child(5) {
+    width: 36px;
+  }
+}
