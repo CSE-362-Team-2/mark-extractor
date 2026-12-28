@@ -17,7 +17,7 @@ The browser sends the session token to Hono. Hono checks ownership and document 
 
 ## Before class
 
-Follow the [Docker instructions](../README.md#run-everything-with-docker). Set a local admin email and password in the untracked `.env` before startup. Have a spreadsheet viewer installed. Use only the fictional [PDF](../server/tests/fixtures/sample-marksheet.pdf) and [scan](../server/tests/fixtures/sample-scan.png). Keep the [two-page example](../server/tests/fixtures/demo/source.pdf) ready to show page navigation.
+Follow the [Docker instructions](../README.md#run-locally). Set a local admin email and password in the untracked `.env` before startup. Have a spreadsheet viewer installed. Use only the fictional [PDF](../server/tests/fixtures/sample-marksheet.pdf) and [scan](../server/tests/fixtures/sample-scan.png). Keep the [two-page example](../server/tests/fixtures/demo/source.pdf) ready to show page navigation.
 
 ## Five minutes
 
