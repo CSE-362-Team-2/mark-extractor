@@ -53,3 +53,45 @@ html[data-theme="dark"] .review-workspace .muted,
 html[data-theme="dark"] .review-workspace small {
   color: #c1d0c4;
 }
+
+/* Keep the extraction state as one centered composition at every viewport. */
+.progress-panel {
+  min-height: 0;
+  padding: clamp(24px, 4vh, 44px) 24px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 2.5vh, 24px);
+  text-align: center;
+}
+
+.progress-visual {
+  width: clamp(190px, 28vh, 270px);
+  max-width: min(72vw, 270px);
+}
+
+.progress-copy {
+  width: min(100%, 460px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.progress-copy h2 {
+  margin: 14px 0 8px;
+}
+
+.progress-track {
+  margin: 20px 0;
+}
+
+.progress-copy .progress-note {
+  max-width: 390px;
+  margin-inline: auto;
+}
+
+.progress-actions {
+  justify-content: center;
+  margin-top: 18px;
+}
