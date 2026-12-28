@@ -48,7 +48,7 @@ The first build downloads the dependencies, so it needs internet and takes a few
 - [`server/tests/fixtures/sample-marksheet.pdf`](server/tests/fixtures/sample-marksheet.pdf), a printed PDF
 - [`server/tests/fixtures/sample-scan.png`](server/tests/fixtures/sample-scan.png), a scan that is read with OCR
 
-Check the rows beside the original, then choose **Export** to build the spreadsheet and download it as Excel or CSV. The [five-minute lab demo](docs/DEMO.md) walks through every feature.
+Check the rows beside the original, then choose **Export** to build the spreadsheet and download it as Excel or CSV. The [five-minute lab demo](docs/DEMO.md) walks through every feature. The [handbook](docs/handbook/README.md) explains how everything works, with a question bank.
 
 ### Stop, restart and reset
 
