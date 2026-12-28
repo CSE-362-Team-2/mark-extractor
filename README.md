@@ -48,7 +48,11 @@ The first build downloads the dependencies, so it needs internet and takes a few
 - [`server/tests/fixtures/sample-marksheet.pdf`](server/tests/fixtures/sample-marksheet.pdf), a printed PDF
 - [`server/tests/fixtures/sample-scan.png`](server/tests/fixtures/sample-scan.png), a scan that is read with OCR
 
-Check the rows beside the original, then choose **Export** to build the spreadsheet and download it as Excel or CSV. The [five-minute lab demo](docs/DEMO.md) walks through every feature. The [handbook](docs/handbook/README.md) explains how everything works, with a question bank.
+Check the rows beside the original, then choose **Export** to build the spreadsheet and download it as Excel or CSV.
+
+The button at the top switches between the light and dark theme, and `Ctrl K` finds a document by name.
+
+The [five-minute lab demo](docs/DEMO.md) walks through every feature. The [handbook](docs/handbook/README.md) explains how everything works, with a question bank.
 
 ### Stop, restart and reset
 
@@ -135,4 +139,4 @@ The original single-user Python app is preserved at the tag `legacy-ui`.
 
 ## License
 
-[MIT](LICENSE). See [THIRD_PARTY_NOTICES.md](extractor/THIRD_PARTY_NOTICES.md) for the extraction components.
+[MIT](LICENSE). Third-party components are listed for the [extractor](extractor/THIRD_PARTY_NOTICES.md) and the [client](client/THIRD_PARTY_NOTICES.md).

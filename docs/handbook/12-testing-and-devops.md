@@ -9,7 +9,7 @@
 | Unit and service | pytest, 48 tests | Reading, layout, rows, validation, columns, streaming, cancelling |
 | API | Postman collections run by Newman, 313 checks | Real HTTP against the real server, database and extractor |
 | Static | TypeScript, ESLint | Types, common mistakes, React rules |
-| Manual | Browser | The complete workflow on desktop and phone width |
+| Manual | Browser | The complete workflow on desktop and phone width, in both themes |
 
 | Collection | Checks | Covers |
 | :-- | :-- | :-- |
@@ -146,6 +146,8 @@ The deployment is prepared but needs its secrets to be set before it can run. Th
 ## How we worked
 
 Four parts, four branches, four pull requests into `dev`, each reviewed and tested before merging. To work in parallel, we first agreed on the database tables, the API shapes and the extractor's interface. Seeded documents let the review and export be built before uploading worked.
+
+Two more pull requests followed for the interface: #6 (animation, dark theme, quick find) and #7 (contrast). The review found that the first upload crashed the page, although CI was green. CI builds and lints the client but never opens it, which is the best argument for [browser tests](13-question-bank.md#weaknesses).
 
 | Branch | Purpose |
 | :-- | :-- |

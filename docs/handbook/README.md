@@ -14,7 +14,7 @@ Everything we need to explain this project: the theory, the real code, and the r
 | 8 | [Extractor: the service](08-extractor-service.md) | FastAPI, threads, NDJSON, backpressure, cancellation |
 | 9 | [Extractor: reading a page](09-extractor-reading.md) | PDF text, image cleanup, OCR |
 | 10 | [Extractor: finding rolls and marks](10-extractor-algorithm.md) | Grid, column scoring, rows, validation, a worked example |
-| 11 | [Frontend](11-frontend.md) | React structure, state, authenticated images, conflicts |
+| 11 | [Frontend](11-frontend.md) | React structure, state, themes, animation, authenticated images, conflicts |
 | 12 | [Testing, Docker and deployment](12-testing-and-devops.md) | Newman, pytest, Compose, Caddy, CI/CD |
 | 13 | [Question bank](13-question-bank.md) | Likely questions with short answers, limitations, live changes |
 
@@ -30,6 +30,8 @@ Everyone should know chapters 1, 2, 3, 6 and 13, because any of us can be asked 
 | Maruf | Extractor, upload, jobs, library | 5, 8, 9, 10 | `documentController.ts`, `extractionQueue.ts`, `main.py`, `extract.py` |
 | Twaha | Review workspace | 6, 10 (validation) | `reviewController.ts`, `documentModel.ts` (`mutate`), `recordModel.ts` |
 | Dipta | Spreadsheet and export | 7, 10 (columns) | `columnController.ts`, `exportPlan.ts`, `spreadsheet.ts`, `columns.py` |
+
+Maruf and Dipta also made the later interface update (themes, animation, quick find), explained in [chapter 11](11-frontend.md#themes).
 
 A good way to practise: pick a question from chapter 13, answer it aloud, then find the line of code that proves it.
 

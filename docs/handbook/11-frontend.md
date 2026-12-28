@@ -11,7 +11,7 @@ React builds the page from **components**, functions that return JSX. When **sta
 | `useState` | Data that changes what is shown |
 | `useEffect` | Synchronising with something outside React: loading, timers, listeners. Its return value cleans up |
 | `useRef` | A value that survives renders without causing one |
-| Context | Data for many components: user, documents, messages |
+| Context | Data for many components: user, documents, messages, theme |
 | `key` | A new key gives a component fresh state |
 
 It is a **single-page application**. nginx sends `index.html` for every route, and React Router shows the right page without reloading.
@@ -21,14 +21,82 @@ It is a **single-page application**. nginx sends `index.html` for every route, a
 | Route | Page | Access |
 | :-- | :-- | :-- |
 | `/login`, `/register` | Forms | Guests |
-| `/` | Upload and library | Logged in |
+| `/` | Introduction and upload for an empty library, otherwise totals and the documents | Logged in |
 | `/documents/:id` | Progress, then review | Logged in |
 | `/documents/:id/export` | Spreadsheet builder | Logged in |
 | `/admin` | Users | Admins |
 
-`FeedbackProvider` (messages, confirmation) contains `AuthProvider` (user), which contains the router. `DocumentsProvider` holds the library and uploads.
+`FeedbackProvider` (messages, confirmation) contains `ThemeProvider` (light or dark), which contains `AuthProvider` (user), which contains the router. `DocumentsProvider` holds the library and uploads.
 
 The guards in `components/guards.jsx` redirect people. They are convenience, not security: the API checks everything again.
+
+## Themes
+
+The colours are CSS variables such as `--bg` and `--ink`. A dark theme sets other values, and extra rules cover the places that need their own colour:
+
+[`client/src/context/ThemeProvider.jsx`](../../client/src/context/ThemeProvider.jsx)
+
+```jsx
+const initialTheme = () => {
+  const saved = localStorage.getItem(KEY);
+  if (saved === "light" || saved === "dark") return saved;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+};
+
+// inside ThemeProvider
+useEffect(() => {
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+  localStorage.setItem(KEY, theme);
+}, [theme]);
+```
+
+The first visit follows the setting of the operating system. After that, the choice is kept in `localStorage`. React only sets `data-theme` on the `<html>` element. The selectors `html[data-theme="dark"] …` do the rest, so no component needs to know the colours.
+
+The order of the imports in `main.jsx` matters: when two CSS rules are equally specific, the later one wins. That is why the files in `styles/theme/` come last.
+
+## Animation
+
+We use the **Motion** library for elements that appear, move or leave, and a `<canvas>` for the moving points.
+
+| Part | File | How it works |
+| :-- | :-- | :-- |
+| Moving points | `fx/pointField.js` | Draws a shape on a hidden canvas, reads its pixels and moves points to them |
+| Counters | `fx/NumberTicker.jsx` | Counts up to the number |
+| Light on the border | `fx/BorderBeam.jsx` | Pure CSS: a gradient whose angle is animated |
+| Leaving elements | `AnimatePresence` | Keeps an element in the page until its exit animation ends |
+
+The points stop when the canvas is not visible or the tab is hidden. Everything respects the system setting **"reduce motion"**: `MotionConfig reducedMotion="user"`, `useReducedMotion` and a CSS media query.
+
+[`client/src/components/fx/NumberTicker.jsx`](../../client/src/components/fx/NumberTicker.jsx)
+
+```jsx
+useEffect(() => {
+  const write = (number) => {
+    shown.current = number;
+    // Stopping the animation reports once more, after the page has gone.
+    if (ref.current) ref.current.textContent = Math.round(number).toLocaleString();
+  };
+  if (reduce) {
+    write(value);
+    return;
+  }
+  const controls = animate(shown.current, value, {
+    duration: 0.9,
+    ease: [0.16, 1, 0.3, 1],
+    onUpdate: write,
+  });
+  return () => controls.stop();
+}, [value, reduce]);
+```
+
+**A bug worth telling.** Without `if (ref.current)`, the first upload crashed the app. The counters started, the page changed to the new document, and React removed the element. Stopping the animation then reported one last value to an element that no longer existed. An error in an effect's clean-up replaces the whole page with an error screen. The lesson: after a component is gone, its refs are `null`, and clean-up code must expect that.
+
+## Quick find
+
+`Ctrl K` (or `⌘ K`) opens the command palette in `CommandPalette.jsx`. It searches the names of the documents that are already loaded, so it needs no request. The arrow keys and Enter work without a mouse. It is a native `<dialog>`, which keeps the keyboard focus inside and closes with Escape. It does not open on top of another dialog.
+
+The library has a similar search with a status filter. Both filter in the browser, which is enough while the API returns all documents of a user.
 
 ## Talking to the API
 
