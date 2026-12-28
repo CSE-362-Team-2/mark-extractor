@@ -1,5 +1,7 @@
 import { createBrowserRouter, RouterProvider } from "react-router";
+import { MotionConfig } from "motion/react";
 import AuthProvider from "./context/AuthProvider.jsx";
+import ThemeProvider from "./context/ThemeProvider.jsx";
 import FeedbackProvider from "./context/FeedbackProvider.jsx";
 import AppLayout from "./components/AppLayout.jsx";
 import { AdminRoute, GuestRoute, ProtectedRoute } from "./components/guards.jsx";
@@ -56,10 +58,14 @@ const router = createBrowserRouter([
 
 export default function App() {
   return (
-    <FeedbackProvider>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
-    </FeedbackProvider>
+    <MotionConfig reducedMotion="user" transition={{ duration: 0.24 }}>
+      <FeedbackProvider>
+        <ThemeProvider>
+          <AuthProvider>
+            <RouterProvider router={router} />
+          </AuthProvider>
+        </ThemeProvider>
+      </FeedbackProvider>
+    </MotionConfig>
   );
 }

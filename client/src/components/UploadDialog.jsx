@@ -7,6 +7,7 @@ export default function UploadDialog({
   forceOcr,
   password,
   uploading,
+  error,
   onChange,
   onFile,
   onClose,
@@ -77,6 +78,7 @@ export default function UploadDialog({
           <p className="dialog-note">
             Up to 50 MB · 50 pages · PDF, PNG, JPG, TIFF, BMP, WebP
           </p>
+          {error && <p className="form-error upload-error" role="alert">{error}</p>}
           <FileButton icon="folder" className="full-width" onFile={onFile} />
         </>
       )}

@@ -264,6 +264,18 @@ It cannot send the login token. We use `fetch` and an object URL.
 **What is debouncing?**
 Waiting until typing pauses before a request is sent.
 
+**How does the dark theme work?**
+React sets `data-theme` on the `<html>` element and CSS does the rest. The choice is kept in `localStorage`. [Chapter 11](11-frontend.md#themes)
+
+**Do the animations slow the app down?**
+They stop when they are not visible, and the system setting "reduce motion" switches them off. The cost is a larger download: about 170 kB of compressed JavaScript.
+
+**Which code did you take from others?**
+Two small effects are adapted from Magic UI (MIT). They are listed with the libraries and fonts in `client/THIRD_PARTY_NOTICES.md` and `extractor/THIRD_PARTY_NOTICES.md`.
+
+**Tell us about a bug you found.**
+The first upload crashed the page, because an animation wrote to an element that React had already removed. [Chapter 11](11-frontend.md#animation)
+
 ## Testing and deployment
 
 **How did you test?**
@@ -402,5 +414,8 @@ Points to mention: it needs no login code, because the middleware already covers
 | Validation rules | `extractor/app/extract.py`, `validate` |
 | Extra columns | `extractor/app/columns.py`, `discover_columns` |
 | Requests from the browser | `client/src/api/client.js` |
+| Light and dark theme | `client/src/context/ThemeProvider.jsx`, `client/src/styles/theme/` |
+| Quick find | `client/src/components/CommandPalette.jsx` |
+| Animations | `client/src/components/fx/` |
 
 Paths without a folder in front are in `server/src/`.

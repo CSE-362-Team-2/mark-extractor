@@ -125,4 +125,5 @@ If you can explain these nine steps with the files open, you can answer most que
 | FastAPI | Async, streaming, validation with Pydantic | Flask is simpler but not async by default |
 | RapidOCR with ONNX | Runs offline on the CPU, returns boxes and confidence | Cloud OCR would send student data to a third party |
 | React with Vite | Component model, fast builds | Server rendering is unnecessary behind a login |
+| Motion | Animates elements that leave the page, which CSS alone cannot do | Adds to the download size |
 | Docker Compose | Same setup on every machine, one command | Kubernetes is too much for one server |

@@ -1351,3 +1351,8 @@ tr.low-confidence td:first-child {
     width: 36px;
   }
 }
+
+/* A long column name must not push the page wider than the screen. */
+.column-select {
+  max-width: 100%;
+}

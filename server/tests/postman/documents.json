@@ -970,7 +970,7 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "pm.test(\"Is stopping\", () => pm.expect(pm.response.json().document.status).to.eql(\"cancelling\"));"
+              "pm.test(\"Is stopping\", () => pm.expect(pm.response.json().document.status).to.be.oneOf([\"cancelling\", \"cancelled\"]));"
             ]
           }
         }

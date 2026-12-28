@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from "react";
+import { AnimatePresence } from "motion/react";
 import ConfirmDialog from "../components/ConfirmDialog.jsx";
 import Toast from "../components/Toast.jsx";
 import { FeedbackContext } from "./feedback.js";
@@ -45,9 +46,11 @@ export default function FeedbackProvider({ children }) {
         />
       )}
       <div className="toasts" aria-live="polite">
-        {toasts.map((item) => (
-          <Toast key={item.id} {...item} onDismiss={dismiss} />
-        ))}
+        <AnimatePresence initial={false}>
+          {toasts.map((item) => (
+            <Toast key={item.id} {...item} onDismiss={dismiss} />
+          ))}
+        </AnimatePresence>
       </div>
     </FeedbackContext>
   );
