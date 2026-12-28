@@ -1,0 +1,30 @@
+/* Improve secondary copy and form affordances in the export designer. */
+html[data-theme="dark"] .designer-hint,
+html[data-theme="dark"] .designer-header p,
+html[data-theme="dark"] .designer-section-heading p,
+html[data-theme="dark"] .designer-source label,
+html[data-theme="dark"] .designer-source small,
+html[data-theme="dark"] .designer-preview-scroll .preview-row-number {
+  color: #c1d1c4;
+}
+
+html[data-theme="dark"] .designer-source input,
+html[data-theme="dark"] .designer-source select,
+html[data-theme="dark"] .designer-source textarea,
+html[data-theme="dark"] .preview-heading-input,
+html[data-theme="dark"] .preview-cell {
+  color: #eff6f0;
+  background-color: #111a15;
+  border-color: #4a6250;
+}
+
+html[data-theme="dark"] .designer-source input::placeholder,
+html[data-theme="dark"] .designer-source textarea::placeholder {
+  color: #a9b9ac;
+  opacity: 1;
+}
+
+html[data-theme="dark"] .export-layout-banner p,
+html[data-theme="dark"] .designer-export-note {
+  color: #d1e2d4;
+}

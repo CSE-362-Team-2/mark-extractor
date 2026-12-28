@@ -1,0 +1,55 @@
+/* Review used many pale greens tuned for a white canvas. Keep extracted values
+   bright and legible against the dark workspace, including editable cells. */
+html[data-theme="dark"] .table-scroll,
+html[data-theme="dark"] .table-scroll table,
+html[data-theme="dark"] .table-scroll tbody,
+html[data-theme="dark"] .table-scroll tr {
+  background-color: #17211d;
+}
+
+html[data-theme="dark"] .table-scroll th {
+  color: #c5d8c8;
+  background: #223128;
+  border-color: #3b5140;
+}
+
+html[data-theme="dark"] .table-scroll td,
+html[data-theme="dark"] .table-scroll td:first-child,
+html[data-theme="dark"] .table-scroll td:last-child {
+  color: #e1ece3;
+  border-color: #304137;
+}
+
+html[data-theme="dark"] .table-scroll tr:hover,
+html[data-theme="dark"] .table-scroll tr:hover td {
+  background-color: #203027;
+}
+
+html[data-theme="dark"] .table-scroll tr.selected,
+html[data-theme="dark"] .table-scroll tr.selected td {
+  background-color: #263b2b;
+}
+
+html[data-theme="dark"] .table-scroll input,
+html[data-theme="dark"] .table-scroll select,
+html[data-theme="dark"] .validation-settings input,
+html[data-theme="dark"] .validation-settings select,
+html[data-theme="dark"] .validation-settings textarea {
+  color: #f0f6f1;
+  background-color: #111a15;
+  border-color: #4a6250;
+}
+
+html[data-theme="dark"] .table-scroll input::placeholder,
+html[data-theme="dark"] .validation-settings input::placeholder {
+  color: #a9b9ac;
+  opacity: 1;
+}
+
+html[data-theme="dark"] .validation-settings,
+html[data-theme="dark"] .validation-settings summary,
+html[data-theme="dark"] .validation-settings label,
+html[data-theme="dark"] .review-workspace .muted,
+html[data-theme="dark"] .review-workspace small {
+  color: #c1d0c4;
+}
