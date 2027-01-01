@@ -35,18 +35,25 @@ const cellOf = (mark: string | undefined): MarkCell => {
 
 // A sheet lists exam rolls or class rolls. Use the one that matches more rows,
 // like the extractor does when it checks them.
-const marksByExamRoll = (
+// Returns the exam roll for every roll the sheet may contain.
+export const rollsOf = (
   records: Marksheet["records"],
   students: Student[],
-): { marks: Map<string, string>; unknown: string[] } => {
+): Map<string, string> => {
   const byExam = new Map(students.map((s) => [s.exam_roll, s.exam_roll]));
   const byClass = new Map(
     students.filter((s) => s.class_roll).map((s) => [s.class_roll, s.exam_roll]),
   );
   const hits = (rolls: Map<string, string>) =>
     records.filter(({ roll }) => rolls.has(roll)).length;
-  const rolls = hits(byClass) > hits(byExam) ? byClass : byExam;
+  return hits(byClass) > hits(byExam) ? byClass : byExam;
+};
 
+const marksByExamRoll = (
+  records: Marksheet["records"],
+  students: Student[],
+): { marks: Map<string, string>; unknown: string[] } => {
+  const rolls = rollsOf(records, students);
   const marks = new Map<string, string>();
   const unknown: string[] = [];
   for (const { roll, mark } of records) {
@@ -158,6 +165,10 @@ export const courseResult = (
   }
   return { rows, problems, notices };
 };
+
+// Students whose 3rd mark is needed but missing.
+export const waitingForThird = ({ rows }: CourseResult): number =>
+  rows.filter((row) => row.third_needed && row.average === null).length;
 
 export const semesterResult = (
   courses: Course[],

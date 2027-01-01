@@ -7,6 +7,8 @@ export default function SemestersProvider({ children }) {
   const [semesters, setSemesters] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  // Set by the review page, whose address does not contain the course.
+  const [openCourse, setOpenCourse] = useState(null);
 
   const refresh = useCallback(
     (signal) =>
@@ -33,8 +35,15 @@ export default function SemestersProvider({ children }) {
   }, [refresh]);
 
   const value = useMemo(
-    () => ({ semesters, loading, error, refresh: () => refresh() }),
-    [semesters, loading, error, refresh],
+    () => ({
+      semesters,
+      loading,
+      error,
+      refresh: () => refresh(),
+      openCourse,
+      setOpenCourse,
+    }),
+    [semesters, loading, error, refresh, openCourse],
   );
   return <SemestersContext value={value}>{children}</SemestersContext>;
 }

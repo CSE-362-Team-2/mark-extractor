@@ -4,7 +4,6 @@ html[data-theme="light"] {
 }
 
 html[data-theme="light"] .app-footer,
-html[data-theme="light"] .recent-text small,
 html[data-theme="light"] .sidebar-empty,
 html[data-theme="light"] .progress-copy .progress-note {
   color: #526258;

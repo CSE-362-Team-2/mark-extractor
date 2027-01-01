@@ -8,7 +8,7 @@ import Brand from "./Brand.jsx";
 import CommandPalette from "./CommandPalette.jsx";
 import HelpDialog from "./HelpDialog.jsx";
 import Icon from "./Icon.jsx";
-import RecentSemesters from "./RecentSemesters.jsx";
+import SemesterTree from "./SemesterTree.jsx";
 
 const initials = (name) =>
   name
@@ -66,7 +66,7 @@ export default function AppLayout() {
             </NavLink>
           )}
         </nav>
-        <RecentSemesters />
+        <SemesterTree />
         <div className="sidebar-bottom">
           <button className="help-link" onClick={() => setHelpOpen(true)}>
             <Icon name="help" />

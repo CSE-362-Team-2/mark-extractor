@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api/client.js";
 import CourseDialog from "../components/CourseDialog.jsx";
@@ -31,12 +31,38 @@ function CourseView({ id }) {
   );
   const [upload, setUpload] = useState(null); // { slot, file } or null
   const [editing, setEditing] = useState(false);
+  const saves = useRef(Promise.resolve()); // one after the other
+  const versions = useRef({}); // newer than `data` while the page reloads
 
   if (!data) return <PageStatus error={error} onRetry={() => reload()} />;
   const { course, semester, slots, documents, result } = data;
   const documentOf = (slot) => documents.find((document) => document.slot === slot.id);
   const waiting = result.rows.filter((row) => row.third_needed && row.average === null).length;
   const complete = !result.problems.length;
+
+  const saveMark = (slot, examRoll, mark) => {
+    const { id: sheet, version } = documentOf({ id: slot });
+    const save = async () => {
+      try {
+        const saved = await api(`/api/documents/${sheet}/marks/${encodeURIComponent(examRoll)}`, {
+          method: "PUT",
+          body: { mark, version: Math.max(version, versions.current[sheet] ?? 0) },
+        });
+        versions.current[sheet] = saved.document.version;
+      } catch (err) {
+        if (err.status !== 409) throw err;
+        await reload();
+        throw new Error(
+          "This marksheet changed in the meantime, so your mark was not saved. The latest marks are loaded now.",
+          { cause: err },
+        );
+      }
+      await reload();
+    };
+    const result = saves.current.then(save);
+    saves.current = result.catch(() => {});
+    return result;
+  };
 
   const removeSheet = async (slot, document) => {
     const accepted = await confirm({
@@ -136,11 +162,18 @@ function CourseView({ id }) {
             <p>
               {complete ? "Complete." : "Provisional until the open points are resolved."}
               {course.type === "theory" &&
-                " A 3rd examiner is needed when the first two differ by more than 12."}
+                " A 3rd examiner is needed when the first two differ by more than 12."}{" "}
+              Double-click a mark to edit it.
             </p>
           </div>
         </div>
-        <CourseResults type={course.type} rows={result.rows} />
+        <CourseResults
+          type={course.type}
+          rows={result.rows}
+          documents={documents}
+          onSave={saveMark}
+          onUpload={(id) => setUpload({ slot: slots.find((slot) => slot.id === id) })}
+        />
       </section>
 
       <div className="danger-zone">

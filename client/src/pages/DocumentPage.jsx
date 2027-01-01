@@ -6,6 +6,7 @@ import Icon from "../components/Icon.jsx";
 import PageHeading from "../components/PageHeading.jsx";
 import ReviewWorkspace from "../components/review/ReviewWorkspace.jsx";
 import { useConfirm, useToast } from "../context/feedback.js";
+import { useSemesters } from "../context/semesters.js";
 import { dateLabel, isActive, plural } from "../utils/format.js";
 import { useDownload } from "../utils/useDownload.js";
 
@@ -30,6 +31,7 @@ function DocumentView({ id }) {
   const toast = useToast();
   const confirm = useConfirm();
   const { download } = useDownload();
+  const { setOpenCourse } = useSemesters();
   const [document, setDocument] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -65,6 +67,14 @@ function DocumentView({ id }) {
       clearTimeout(timer);
     };
   }, [id, attempt, toast]);
+
+  // Selects the course in the sidebar.
+  const courseId = document?.course_id;
+  useEffect(() => {
+    if (!courseId) return undefined;
+    setOpenCourse(courseId);
+    return () => setOpenCourse(null);
+  }, [courseId, setOpenCourse]);
 
   const cancel = async () => {
     try {

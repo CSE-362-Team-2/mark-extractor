@@ -101,6 +101,106 @@ html[data-theme="dark"] {
   font-size: 11px;
 }
 
+/* Semesters and courses in the sidebar */
+.tree-scroll {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -8px;
+  overflow-y: auto;
+}
+
+.tree {
+  padding: 2px;
+}
+
+.tree-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px 0 4px;
+  border-radius: 6px;
+  color: inherit;
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tree-row:hover {
+  background: color-mix(in srgb, var(--ok) 9%, transparent);
+}
+
+.tree-row[aria-selected="true"] {
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+}
+
+.tree-row:focus-visible {
+  outline: 2px solid var(--ok);
+  outline-offset: -1px;
+}
+
+.tree-row svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--text-2);
+}
+
+.tree-row strong {
+  flex: none;
+  font-weight: 560;
+}
+
+.tree-row small {
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+/* A long semester title is cut off, never its batch. */
+.tree-row:not(.tree-course) strong {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tree-row:not(.tree-course) small {
+  flex: none;
+}
+
+.tree-chevron {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 100%;
+}
+
+.tree-chevron svg {
+  width: 12px;
+  height: 12px;
+  transition: transform .15s;
+}
+
+.tree-chevron.open svg {
+  transform: rotate(90deg);
+}
+
+.tree-course {
+  padding-left: 30px;
+}
+
+/* The line that connects the courses of a semester */
+.tree-course::before {
+  position: absolute;
+  inset: 0 auto 0 13px;
+  width: 1px;
+  background: color-mix(in srgb, var(--text-2) 30%, transparent);
+  content: "";
+}
+
 /* Courses of a semester */
 .course-list {
   display: grid;
@@ -108,12 +208,12 @@ html[data-theme="dark"] {
 }
 
 .course-row {
+  position: relative;
   display: grid;
   grid-template-columns: 82px minmax(150px, 1fr) auto 16px;
   align-items: center;
   gap: 16px;
   padding: 14px 18px;
-  text-decoration: none;
 }
 
 .course-row > svg {
@@ -127,13 +227,30 @@ html[data-theme="dark"] {
   font-size: 13px;
 }
 
-.course-name strong,
+.course-name a,
 .course-name small {
   display: block;
 }
 
-.course-name strong {
+.course-name a {
   font-weight: 560;
+  text-decoration: none;
+}
+
+/* The whole row opens the course, except its marksheets. */
+.course-name a::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 13px;
+  content: "";
+}
+
+.course-name a:focus-visible {
+  outline: none;
+}
+
+.course-name a:focus-visible::after {
+  outline: 2px solid var(--ok);
 }
 
 .course-name small,
@@ -143,6 +260,7 @@ html[data-theme="dark"] {
 }
 
 .sheet-states {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -153,10 +271,51 @@ html[data-theme="dark"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 9px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
   border-radius: 20px;
   background: var(--soft);
+  color: inherit;
   font-size: 11px;
+  text-decoration: none;
+}
+
+.sheet-chip:hover {
+  border-color: #8db39b;
+}
+
+.sheet-chip:focus-visible {
+  outline: 2px solid var(--ok);
+}
+
+.sheet-upload {
+  border-color: var(--card-line);
+  background: var(--card);
+  cursor: pointer;
+}
+
+.sheet-chip.drop {
+  border-color: var(--ok);
+  border-style: dashed;
+}
+
+.sheet-upload svg {
+  width: 13px;
+  height: 13px;
+  color: var(--ok);
+}
+
+.sheet-upload.sheet-empty small {
+  color: var(--ok);
+}
+
+.sheet-upload.sheet-review small {
+  color: var(--warn);
+}
+
+.sheet-upload.sheet-error small {
+  color: var(--bad);
 }
 
 .sheet-chip i,
@@ -166,10 +325,6 @@ html[data-theme="dark"] {
   height: 7px;
   border: 1.5px solid currentColor;
   border-radius: 50%;
-}
-
-.sheet-chip i {
-  color: #95a399;
 }
 
 .sheet-ready i,
@@ -345,6 +500,38 @@ html[data-theme="dark"] .result-table td:last-child {
   background: color-mix(in srgb, var(--warn) 11%, transparent);
 }
 
+.mark-cell {
+  position: relative;
+  cursor: cell;
+}
+
+.mark-cell:hover {
+  box-shadow: inset 0 0 0 1px var(--card-line);
+}
+
+.mark-cell:focus-visible {
+  outline: 2px solid var(--ok);
+  outline-offset: -2px;
+}
+
+.mark-cell input {
+  position: absolute;
+  inset: 2px;
+  width: calc(100% - 4px);
+  padding: 0 11px;
+  border: 2px solid var(--ok);
+  border-radius: 5px;
+  outline: none;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  text-align: right;
+}
+
+.mark-cell input:read-only {
+  opacity: .6;
+}
+
 .student-list summary {
   display: inline-flex;
   align-items: center;
@@ -364,6 +551,10 @@ html[data-theme="dark"] .result-table td:last-child {
 }
 
 /* Forms in dialogs */
+.template-link {
+  justify-self: start;
+}
+
 .stacked-form {
   display: grid;
   gap: 15px;

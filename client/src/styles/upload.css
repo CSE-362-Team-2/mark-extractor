@@ -1,73 +1,9 @@
-.recent-list {
-  overflow-y: auto;
-  flex: 1;
-  padding-top: 3px;
-}
-
 .sidebar-empty {
   font-size: 12px;
   color: #939b90;
   margin: 10px 13px;
   max-width: 140px;
   line-height: 1.7;
-}
-
-.recent-item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  text-align: left;
-  gap: 10px;
-  padding: 11px 12px;
-  border-radius: 8px;
-  margin-bottom: 4px;
-}
-
-.recent-item:hover {
-  background: #e7ece2;
-}
-
-.recent-item.current {
-  background: #fff;
-  box-shadow: 0 1px 4px #17382007;
-}
-
-.recent-file-icon {
-  color: #879780;
-  background: #e7ece2;
-  padding: 7px;
-  border-radius: 6px;
-}
-
-.recent-item.current .recent-file-icon {
-  background: var(--green-soft);
-  color: var(--green);
-}
-
-.recent-file-icon svg {
-  width: 16px;
-  height: 16px;
-}
-
-.recent-text {
-  min-width: 0;
-  flex: 1;
-}
-
-.recent-text strong {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  font-weight: 550;
-}
-
-.recent-text small {
-  display: block;
-  font-size: 10px;
-  color: #8d9688;
-  margin-top: 3px;
 }
 
 .home-grid {
@@ -416,15 +352,6 @@
   color: #778570;
 }
 
-.recent-text strong {
-  font-size: 12px;
-}
-
-.recent-text small {
-  font-size: 11px;
-  color: #7c8a72;
-}
-
 .upload-privacy {
   font-size: 10px;
   color: #7e9172;
@@ -465,10 +392,6 @@
 .password-field input:focus {
   outline: 2px solid #b8cfaa;
   outline-offset: 1px;
-}
-
-.recent-item {
-  text-decoration: none;
 }
 
 .data-table .icon-button:disabled {

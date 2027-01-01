@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { api } from "../api/client.js";
+import { useDownload } from "../utils/useDownload.js";
 import FormModal from "./FormModal.jsx";
+import Icon from "./Icon.jsx";
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
 // Uploads the marksheet of one slot. `file` is set when it was dropped on the page.
 export default function UploadDialog({ course, slot, existing, file, onUploaded, onClose }) {
   const [name, setName] = useState(file?.name ?? "");
+  const { download, downloading } = useDownload();
   const isPdf = /\.pdf$/i.test(name);
 
   const upload = async (form) => {
@@ -55,6 +58,22 @@ export default function UploadDialog({ course, slot, existing, file, onUploaded,
         )}
         <small>Excel, CSV, PDF, scan or photo · up to 50 MB and 50 pages</small>
       </div>
+      {!file && (
+        <button
+          type="button"
+          className="text-button template-link"
+          disabled={downloading}
+          onClick={() =>
+            download(
+              `/api/courses/${course.id}/template/${slot.id}`,
+              `${course.code}-${slot.id}-template.xlsx`,
+            )
+          }
+        >
+          <Icon name="download" />
+          Download the template
+        </button>
+      )}
       {isPdf && (
         <>
           <label className="checkbox-option">

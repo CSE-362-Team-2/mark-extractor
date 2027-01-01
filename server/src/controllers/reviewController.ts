@@ -3,12 +3,15 @@ import type { Context } from "hono";
 import { CourseModel } from "../models/courseModel.js";
 import { assertEditable, DocumentModel } from "../models/documentModel.js";
 import { RecordModel } from "../models/recordModel.js";
+import { SemesterModel } from "../models/semesterModel.js";
 import type { DocumentRow, MarkRecord } from "../types/documentType.js";
 import type { PageImage, ValidationSettings } from "../types/extractorType.js";
+import type { RowValues } from "../types/reviewType.js";
 import type { AuthEnv } from "../types/userType.js";
 import { extractorClient, fromExtractor } from "../utils/extractorClient.js";
 import { HttpError } from "../utils/httpError.js";
 import { ABSENT_CODES } from "../utils/marks.js";
+import { rollsOf } from "../utils/results.js";
 import {
   parseBody,
   parseLayout,
@@ -53,6 +56,28 @@ const validated = async (
     extractorClient.validate({ records, ...(await settingsOf(document)) }),
   );
 
+// A row that was typed in, not read from the page.
+const manualRow = async (
+  documentId: string,
+  number: number,
+  values: RowValues,
+): Promise<MarkRecord> => {
+  const page = await RecordModel.findPage(documentId, number);
+  if (!page) throw pageNotFound();
+  return {
+    ...values,
+    id: `manual-${randomUUID()}`,
+    page: number,
+    raw_roll: "",
+    raw_mark: "",
+    box: [0, 0, 1, 1],
+    method: "Manual",
+    confidence: 1,
+    max_mark: page.layout?.max_mark ?? null,
+    issues: [],
+  };
+};
+
 // PATCH /api/documents/:id/rows/:rowId
 export const updateRow = async (c: ReviewContext) => {
   const body = await parseBody(c.req.json());
@@ -84,21 +109,8 @@ export const addRow = async (c: ReviewContext) => {
   const values = parseRow(body);
   const document = await editableDocument(c, version);
 
-  const page = await RecordModel.findPage(document.id, number);
-  if (!page) throw pageNotFound();
-  const records = await DocumentModel.getRecords(document.id);
-  records.push({
-    ...values,
-    id: `manual-${randomUUID()}`,
-    page: number,
-    raw_roll: "",
-    raw_mark: "",
-    box: [0, 0, 1, 1],
-    method: "Manual",
-    confidence: 1,
-    max_mark: page.layout?.max_mark ?? null,
-    issues: [],
-  });
+  const row = await manualRow(document.id, number, values);
+  const records = [...(await DocumentModel.getRecords(document.id)), row];
 
   const saved = await validated(records, document);
   const detail = await DocumentModel.mutate(
@@ -108,6 +120,45 @@ export const addRow = async (c: ReviewContext) => {
     (client) => RecordModel.replaceAll(client, document.id, saved),
   );
   return c.json({ document: detail }, 201);
+};
+
+// PUT /api/documents/:id/marks/:examRoll
+// Sets the mark of one student from the course page, where the source is not
+// visible. So an invalid mark is refused here, not saved for a later review.
+export const setMark = async (c: ReviewContext) => {
+  const body = await parseBody(c.req.json());
+  const version = parseVersion(body);
+  const { mark } = parseRow({ roll: "", mark: body.mark });
+  const document = await editableDocument(c, version);
+
+  const course = await CourseModel.findOwned(document.course_id, document.user_id);
+  const students = course ? await SemesterModel.getStudents(course.semester_id) : [];
+  const examRoll = c.req.param("examRoll") ?? "";
+  const records = await DocumentModel.getRecords(document.id);
+  // The sheet may use class rolls, so a new row must use them too.
+  const rolls = rollsOf(records, students);
+  const roll = [...rolls].find(([, exam]) => exam === examRoll)?.[0];
+  if (!roll) throw new HttpError(404, 357, "This student cannot be matched to this marksheet");
+
+  // When a roll occurs twice, the results show the last one.
+  let row = records.findLast((record) => record.roll === roll);
+  if (row) {
+    Object.assign(row, { mark, reviewed: true });
+  } else {
+    row = await manualRow(document.id, 1, { roll, mark, reviewed: true });
+    records.push(row);
+  }
+
+  const saved = await validated(records, document);
+  const issues = saved.find(({ id }) => id === row.id)?.issues ?? [];
+  if (issues.length) throw new HttpError(422, 358, `Not saved: ${issues.join("; ")}`);
+  const detail = await DocumentModel.mutate(
+    document.id,
+    document.user_id,
+    version,
+    (client) => RecordModel.replaceAll(client, document.id, saved),
+  );
+  return c.json({ document: detail }, 200);
 };
 
 // DELETE /api/documents/:id/rows/:rowId

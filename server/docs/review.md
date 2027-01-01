@@ -80,6 +80,27 @@ Errors: `400` codes `352` and `353` as above, `400` code `354` (`page` is not a 
 
 Success is `200 OK`. Errors: `404` code `356`.
 
+## PUT /api/documents/:id/marks/:examRoll
+
+Sets the mark of one student without knowing the row, for the result sheet of a course. The row is found by exam roll, or by class roll if the marksheet uses those. A student without a row gets a new one on page 1. The row counts as reviewed.
+
+| Field | Type | Required | Description |
+| :-- | :-- | :-- | :-- |
+| `version` | `number` | **Yes** | Current version |
+| `mark` | `string` | **Yes** | At most 64 characters. Blank is allowed |
+
+```json
+{ "version": 7, "mark": "48.5" }
+```
+
+Success is `200 OK`. Unlike the endpoints above, it saves nothing if the row would have an issue.
+
+| Status | `errCode` | Meaning |
+| :-- | :-- | :-- |
+| 400 | 352 | `mark` is not valid text |
+| 404 | 357 | The student is not in the list, or has no class roll while the marksheet uses class rolls |
+| 422 | 358 | The row would have an issue. `errMsg` names it, such as `Not saved: Mark exceeds 60` |
+
 ## POST /api/documents/:id/reextract
 
 Reads rows from the stored pages again. This replaces edits, verification and manual rows on the affected pages.

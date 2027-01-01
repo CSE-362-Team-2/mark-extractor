@@ -49,11 +49,13 @@ export default function HelpDialog({ onClose }) {
         </li>
         <li>
           <strong>Upload the marksheets.</strong> Excel, CSV, PDF, scans and photos
-          work. Handwritten marks are read too, but every one must be checked.
+          work, also straight from the semester page. Handwritten marks are read too, but
+          every one must be checked.
         </li>
         <li>
           <strong>Check the rows.</strong> Compare each roll and mark with the original
-          row. Blank marks and AB count as 0.
+          row. Blank marks and AB count as 0. To correct a single mark later, double-click
+          it in the result sheet of the course.
         </li>
         <li>
           <strong>Download the results.</strong> When no open points are left, you get the

@@ -6,7 +6,9 @@ import {
   courseResult,
   isFinal,
   type Marksheet,
+  rollsOf,
   semesterResult,
+  waitingForThird,
 } from "../../src/utils/results.js";
 
 const students: Student[] = ["1", "2", "3"].map((n) => ({
@@ -142,4 +144,18 @@ test("the semester is final only when every course is", () => {
   assert.equal(isFinal(partial), false);
   assert.deepEqual(partial.rows.map((row) => row.cgpa), [null, null, null]);
   assert.equal(isFinal(semesterResult([], students, [])), false);
+});
+
+test("a sheet is matched by exam rolls or class rolls", () => {
+  const records = (rolls: string[]) => rolls.map((roll) => ({ roll, mark: "1" }));
+  assert.equal(rollsOf(records(["1001", "1002"]), students).get("1003"), "1003");
+  assert.equal(rollsOf(records(["51", "52"]), students).get("53"), "1003");
+  assert.equal(rollsOf([], students).get("1003"), "1003");
+});
+
+test("counts the students who wait for the 3rd examiner", () => {
+  const sheets = [sheet("examiner1", ["50", "50", "20"]), sheet("examiner2", ["30", "20", "20"])];
+  const third = sheet("examiner3", ["40", ""]);
+  assert.equal(waitingForThird(courseResult(course("theory"), students, sheets)), 2);
+  assert.equal(waitingForThird(courseResult(course("theory"), students, [...sheets, third])), 1);
 });

@@ -26,9 +26,9 @@ Prepare one semester with a finished lab and viva course, so that the CGPA page 
 | Time | Presenter | Live steps |
 | :-- | :-- | :-- |
 | 0:00–1:00 | Anindya | Show the diagram, open http://localhost and sign in. Create a semester with `students.csv` and show the template. In a separate browser profile, sign in as admin and open Users. |
-| 1:00–2:15 | Maruf | Add a theory course. Download a template. Upload the scan as the tutorial and the two examiner files. Show the progress and the list of open points. |
+| 1:00–2:15 | Maruf | Add a theory course. Without leaving the semester page, download a template, and upload the scan as the tutorial and the two examiner files. Show the progress and the list of open points. |
 | 2:15–3:30 | Twaha | Open the tutorial marksheet. Compare a row with the original, edit a mark, and press R to confirm and go on. Refresh to show that it is saved. |
-| 3:30–5:00 | Dipta | Show the student who needs the 3rd examiner and upload `examiner3.csv`. Explain which marks count. Open Results & CGPA, download the workbook and show that the cells contain formulas. |
+| 3:30–5:00 | Dipta | Show the student who needs the 3rd examiner and upload `examiner3.csv`. Explain which marks count. Double-click a mark in the result sheet and change it. Open Results & CGPA, download the workbook and show that the cells contain formulas. |
 
 ## Without internet
 

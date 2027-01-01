@@ -161,6 +161,33 @@ Read, ask the extractor, then write in `mutate`.
 - A new row gets the id `manual-<uuid>`, the method `Manual`, empty raw readings and confidence 1.
 - It is appended at the end. `position` keeps that order.
 
+## Changing one mark from the course page
+
+A double-click in the result sheet of a course edits a mark without opening the marksheet. That page knows the student and the marksheet, but not the row. So it calls `PUT /api/documents/:id/marks/:examRoll`, and the server finds the row:
+
+[`server/src/controllers/reviewController.ts`](../../server/src/controllers/reviewController.ts)
+
+```ts
+// The sheet may use class rolls, so a new row must use them too.
+const rolls = rollsOf(records, students);
+const roll = [...rolls].find(([, exam]) => exam === examRoll)?.[0];
+if (!roll) throw new HttpError(404, 357, "This student cannot be matched to this marksheet");
+
+// When a roll occurs twice, the results show the last one.
+let row = records.findLast((record) => record.roll === roll);
+if (row) {
+  Object.assign(row, { mark, reviewed: true });
+} else {
+  row = await manualRow(document.id, 1, { roll, mark, reviewed: true });
+  records.push(row);
+}
+```
+
+- `rollsOf` is the same function that the results use, so both always mean the same row.
+- A student without a row gets a new one. That is how a forgotten 3rd mark is added.
+- **An invalid mark is refused** with 422, unlike in the review. There the issue appears next to the original. Here nobody would see it, and the course would be blocked for no visible reason.
+- Version, validation and `mutate` are the same as for every other edit.
+
 ## What a row is checked against
 
 Nobody has to enter settings. They follow from the place of the marksheet:

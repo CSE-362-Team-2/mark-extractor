@@ -58,7 +58,7 @@ Success is `201 Created` with `{ "semester": … }`.
 
 ## GET /api/semesters/:id
 
-`{ semester, students, courses }`. Students are `{ class_roll, exam_roll, name }` in the order of the list. Each course has its `slots` and uploaded `documents`, as in [courses.md](courses.md).
+`{ semester, students, courses }`. Students are `{ class_roll, exam_roll, name }` in the order of the list. Each course has its `slots` and uploaded `documents`, as in [courses.md](courses.md), and `waiting_count`: how many students still need a 3rd examiner's mark.
 
 Errors of every endpoint with an `:id`: `404` code `500`.
 

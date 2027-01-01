@@ -49,7 +49,7 @@ The first build downloads the dependencies, so it needs internet and takes a few
 
 1. **New semester.** Enter the batch, year, semester and exam year, and upload the student list (class roll, exam roll, name). The dialog has a template.
 2. **Add the courses** with code, name, credit and type.
-3. **Upload the marksheets** of each course. Every one has a template with your students already filled in. Use it in Excel, or print it and fill it in by hand.
+3. **Upload the marksheets** straight from the semester page, or on the page of each course. Every one has a template with your students already filled in. Use it in Excel, or print it and fill it in by hand.
 
    | Type | Marksheets |
    | :-- | :-- |
@@ -58,7 +58,7 @@ The first build downloads the dependencies, so it needs internet and takes a few
    | Viva | One sheet (100) |
 
    Your own format works too. The sheet needs one column with exam rolls or class rolls, and the total to the right of it. Other columns are ignored.
-4. **Check the rows** that need a look. `R` or `Enter` confirms a row and goes to the next one.
+4. **Check the rows** that need a look. `R` or `Enter` confirms a row and goes to the next one. To change a single mark later, double-click it in the result sheet of the course.
 5. **Results & CGPA** lists what is still open. When nothing is left, download the workbook.
 
 How marks are calculated:
@@ -71,7 +71,7 @@ How marks are calculated:
 
 To try it without your own files, use the invented students in [`server/tests/fixtures`](server/tests/fixtures): `students.csv` for the semester, then `sample-scan.png` as the tutorial and `examiner1.csv`, `examiner2.csv` and `examiner3.csv` for a theory course.
 
-The button at the top switches between the light and dark theme, and `Ctrl K` finds a semester or course.
+The button at the top switches between the light and dark theme, and `Ctrl K` finds a semester or course. The sidebar shows all semesters with their courses as a file tree.
 
 The [five-minute lab demo](docs/DEMO.md) walks through every feature. The [handbook](docs/handbook/README.md) explains how everything works, with a question bank.
 

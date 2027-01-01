@@ -22,9 +22,9 @@ It is a **single-page application**. nginx sends `index.html` for every route, a
 | :-- | :-- | :-- |
 | `/login`, `/register` | Forms | Guests |
 | `/` | The semesters, or an introduction when there are none | Logged in |
-| `/semesters/:id` | Courses with the state of every marksheet, student list | Logged in |
+| `/semesters/:id` | Courses with the state of every marksheet, uploads, student list | Logged in |
 | `/semesters/:id/results` | Totals, CGPA, open points, download | Logged in |
-| `/courses/:id` | One card per marksheet, open points, result sheet | Logged in |
+| `/courses/:id` | One card per marksheet, open points, result sheet with editable marks | Logged in |
 | `/documents/:id` | Progress, then review | Logged in |
 | `/admin` | Users | Admins |
 
@@ -76,6 +76,22 @@ The points stop when the canvas is not visible or the tab is hidden. Everything 
 ## Quick find
 
 `Ctrl K` (or `⌘ K`) opens the command palette in `CommandPalette.jsx`. It searches the semesters and courses that are already loaded, so it needs no request. Every word must occur somewhere, so "graphics 53" finds the course in batch 53. The arrow keys and Enter work without a mouse. It is a native `<dialog>`, which keeps the keyboard focus inside and closes with Escape. It does not open on top of another dialog.
+
+## The file tree
+
+`SemesterTree.jsx` shows the semesters as folders with their courses, like the file explorer of an editor. It uses the list from `SemestersProvider`, so it needs no request either.
+
+- The tree is drawn as a **flat list** of the visible rows. Closing a folder leaves out its courses, and "one row down" is simply the next item of the list.
+- Opening a page opens its folder. The review page has no course in its address, so it reports the course through the context.
+- It follows the ARIA pattern for trees: only one row can be reached with Tab. The arrow keys move, open and close.
+
+## Editing in the result sheet
+
+`MarkCell.jsx` is one mark in the table of the course page. Double-click, `Enter` or `F2` opens an input in the cell. `Enter` saves and goes one student down, `Escape` cancels, and clicking elsewhere saves too.
+
+- **Saves wait for each other.** Two quick edits of the same marksheet would otherwise send the same version, and the second would get a 409 although nobody else changed anything. Each save starts when the one before it has finished, and uses the version that it returned.
+- **Pressing Enter without a change saves nothing.** A saved mark counts as checked. Opening a cell must not confirm a handwritten row that nobody compared with the original.
+- Without a marksheet there is nothing to edit, so the double-click opens the upload.
 
 ## Talking to the API
 
@@ -207,7 +223,7 @@ const submit = async (event) => {
 
 `Modal` is a native `<dialog>`. One detail is easy to miss: a file input fires a `cancel` event when its file chooser is closed, and this event bubbles up to the dialog. Without a check, cancelling the chooser would close the whole form.
 
-A file can also be dropped on the card of a marksheet. It then opens the same dialog, so the warning before replacing a file is never skipped.
+A file can also be dropped on a marksheet, on the course page and on the semester page (`useFileDrop`). It then opens the same dialog, so the warning before replacing a file is never skipped.
 
 ## State that is not stored
 

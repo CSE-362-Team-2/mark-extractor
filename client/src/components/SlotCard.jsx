@@ -1,6 +1,6 @@
-import { useState } from "react";
 import { Link } from "react-router";
 import { isActive, plural } from "../utils/format.js";
+import { useFileDrop } from "../utils/useFileDrop.js";
 import Icon from "./Icon.jsx";
 
 const stateOf = (document, optional) => {
@@ -14,26 +14,15 @@ const stateOf = (document, optional) => {
 
 // One marksheet of a course. A file can be dropped on the card.
 export default function SlotCard({ slot, document, needed, onUpload, onTemplate, onDelete }) {
-  const [over, setOver] = useState(false);
   const [kind, text] = needed ? ["review", needed] : stateOf(document, slot.optional);
   const active = document && isActive(document);
+  const { over, dropProps } = useFileDrop(onUpload, active);
 
   return (
     <article
       className={`slot-card slot-${kind}${over ? " drop" : ""}`}
       aria-label={`${slot.label} marksheet`}
-      onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes("Files") || active) return;
-        event.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(event) => {
-        if (active || !event.dataTransfer.files.length) return;
-        event.preventDefault();
-        setOver(false);
-        onUpload(event.dataTransfer.files[0]);
-      }}
+      {...dropProps}
     >
       <header>
         <h3>{slot.label}</h3>

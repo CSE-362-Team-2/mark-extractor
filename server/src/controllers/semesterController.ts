@@ -7,7 +7,13 @@ import type { AuthEnv } from "../types/userType.js";
 import { extractorClient, fromExtractor } from "../utils/extractorClient.js";
 import { HttpError } from "../utils/httpError.js";
 import { ABSENT_CODES, SLOTS } from "../utils/marks.js";
-import { courseResult, isFinal, type Marksheet, semesterResult } from "../utils/results.js";
+import {
+  courseResult,
+  isFinal,
+  type Marksheet,
+  semesterResult,
+  waitingForThird,
+} from "../utils/results.js";
 import { parseBody } from "../utils/reviewInput.js";
 import { parseCourse, parseSemester } from "../utils/semesterInput.js";
 import { storage } from "../utils/storage.js";
@@ -54,21 +60,40 @@ export const createSemester = async (c: SemesterContext) => {
   return c.json({ semester }, 201);
 };
 
-// GET /api/semesters/:id
-export const getSemester = async (c: SemesterContext) => {
-  const semester = await ownedSemester(c);
+const loadResults = async (semester: Semester) => {
   const [students, courses] = await Promise.all([
     SemesterModel.getStudents(semester.id),
     CourseModel.findBySemester(semester.id),
   ]);
   const documents = await DocumentModel.findByCourses(courses.map(({ id }) => id));
+  const marks = await DocumentModel.getMarks(documents.map(({ id }) => id));
+  const sheets: (Marksheet & { course_id: string })[] = documents.map((document) => ({
+    ...document,
+    records: marks.get(document.id) ?? [],
+  }));
+  const results: CourseResult[] = courses.map((course) =>
+    courseResult(
+      course,
+      students,
+      sheets.filter(({ course_id }) => course_id === course.id),
+    ),
+  );
+  const summary = semesterResult(courses, students, results);
+  return { students, courses, documents, results, summary };
+};
+
+// GET /api/semesters/:id
+export const getSemester = async (c: SemesterContext) => {
+  const semester = await ownedSemester(c);
+  const { students, courses, documents, results } = await loadResults(semester);
   return c.json(
     {
       semester,
       students,
-      courses: courses.map((course) => ({
+      courses: courses.map((course, index) => ({
         ...course,
         slots: SLOTS[course.type],
+        waiting_count: waitingForThird(results[index]),
         documents: documents.filter(({ course_id }) => course_id === course.id),
       })),
     },
@@ -142,27 +167,6 @@ export const createCourse = async (c: SemesterContext) => {
   const { id } = await ownedSemester(c);
   const input = parseCourse(await parseBody(c.req.json()));
   return c.json({ course: await CourseModel.create(id, input) }, 201);
-};
-
-const loadResults = async (semester: Semester) => {
-  const [students, courses] = await Promise.all([
-    SemesterModel.getStudents(semester.id),
-    CourseModel.findBySemester(semester.id),
-  ]);
-  const documents = await DocumentModel.findByCourses(courses.map(({ id }) => id));
-  const marks = await DocumentModel.getMarks(documents.map(({ id }) => id));
-  const sheets: (Marksheet & { course_id: string })[] = documents.map((document) => ({
-    ...document,
-    records: marks.get(document.id) ?? [],
-  }));
-  const results: CourseResult[] = courses.map((course) =>
-    courseResult(
-      course,
-      students,
-      sheets.filter(({ course_id }) => course_id === course.id),
-    ),
-  );
-  return { students, courses, results, summary: semesterResult(courses, students, results) };
 };
 
 // GET /api/semesters/:id/results

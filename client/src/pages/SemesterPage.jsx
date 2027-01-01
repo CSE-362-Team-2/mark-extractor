@@ -8,14 +8,17 @@ import PageHeading from "../components/PageHeading.jsx";
 import PageStatus from "../components/PageStatus.jsx";
 import SemesterDialog from "../components/SemesterDialog.jsx";
 import StudentListField from "../components/StudentListField.jsx";
+import UploadDialog from "../components/UploadDialog.jsx";
 import { useConfirm, useToast } from "../context/feedback.js";
 import { useSemesters } from "../context/semesters.js";
 import { COURSE_TYPES, isActive, plural, semesterTitle } from "../utils/format.js";
+import { useFileDrop } from "../utils/useFileDrop.js";
 import { useResource } from "../utils/useResource.js";
 
 // The colour and the text of a marksheet in the course list.
-const sheetState = (document, optional) => {
-  if (!document) return optional ? ["optional", "only if needed"] : ["empty", "not uploaded"];
+const sheetState = (document, optional, waiting) => {
+  if (waiting && !document) return ["review", `needed for ${plural(waiting, "student")}`];
+  if (!document) return optional ? ["optional", "only if needed"] : ["empty", "upload"];
   if (isActive(document)) return ["processing", "being read"];
   if (document.status !== "ready") return ["error", "could not be read"];
   return document.review_count
@@ -23,31 +26,65 @@ const sheetState = (document, optional) => {
     : ["ready", "ready"];
 };
 
-function CourseRow({ course }) {
+// Opens the marksheet, or uploads it when there is none to open.
+function SheetChip({ course, slot, onUpload }) {
+  const document = course.documents.find((item) => item.slot === slot.id);
+  const active = document && isActive(document);
+  const { over, dropProps } = useFileDrop(onUpload, active);
+  const [kind, text] = sheetState(document, slot.optional, slot.optional && course.waiting_count);
+  const opens = active || document?.status === "ready";
+  const props = {
+    className: `sheet-chip sheet-${kind}${opens ? "" : " sheet-upload"}${over ? " drop" : ""}`,
+    ...dropProps,
+  };
+  const content = (
+    <>
+      {opens ? <i aria-hidden="true" /> : <Icon name="upload" />}
+      {slot.label}
+      <small>{text}</small>
+    </>
+  );
+  if (opens) {
+    return (
+      <Link {...props} to={`/documents/${document.id}`} title={`Open ${document.filename}`}>
+        {content}
+      </Link>
+    );
+  }
   return (
-    <Link className="course-row" to={`/courses/${course.id}`}>
+    <button
+      {...props}
+      title={`Upload the ${slot.label} marksheet`}
+      aria-label={`Upload the ${slot.label} marksheet of ${course.code}${kind === "empty" ? "" : `: ${text}`}`}
+      onClick={() => onUpload()}
+    >
+      {content}
+    </button>
+  );
+}
+
+function CourseRow({ course, onUpload }) {
+  return (
+    <article className="course-row">
       <span className="course-code">{course.code}</span>
       <span className="course-name">
-        <strong>{course.name}</strong>
+        <Link to={`/courses/${course.id}`}>{course.name}</Link>
         <small>
           {COURSE_TYPES[course.type]} · {plural(course.credit, "credit")}
         </small>
       </span>
       <span className="sheet-states">
-        {course.slots.map((slot) => {
-          const document = course.documents.find((item) => item.slot === slot.id);
-          const [kind, text] = sheetState(document, slot.optional);
-          return (
-            <span key={slot.id} className={`sheet-chip sheet-${kind}`}>
-              <i aria-hidden="true" />
-              {slot.label}
-              <small>{text}</small>
-            </span>
-          );
-        })}
+        {course.slots.map((slot) => (
+          <SheetChip
+            key={slot.id}
+            course={course}
+            slot={slot}
+            onUpload={(file) => onUpload(slot, file)}
+          />
+        ))}
       </span>
       <Icon name="chevron-right" />
-    </Link>
+    </article>
   );
 }
 
@@ -65,6 +102,7 @@ function SemesterView({ id }) {
     courses.some(({ documents }) => documents.some(isActive)),
   );
   const [dialog, setDialog] = useState(null); // "semester", "course", "students" or null
+  const [upload, setUpload] = useState(null); // { course, slot, file } or null
 
   if (!data) return <PageStatus error={error} onRetry={() => reload()} />;
   const { semester, students, courses } = data;
@@ -121,7 +159,7 @@ function SemesterView({ id }) {
         <div className="section-heading">
           <div>
             <h2 id="courses-title">Courses</h2>
-            <p>Open a course to upload and check its marksheets.</p>
+            <p>Select a marksheet to upload or check it, or drop a file on it.</p>
           </div>
           <button className="button secondary" onClick={() => setDialog("course")}>
             <Icon name="plus" />
@@ -131,7 +169,11 @@ function SemesterView({ id }) {
         {courses.length ? (
           <div className="course-list">
             {courses.map((course) => (
-              <CourseRow key={course.id} course={course} />
+              <CourseRow
+                key={course.id}
+                course={course}
+                onUpload={(slot, file) => setUpload({ course, slot, file })}
+              />
             ))}
           </div>
         ) : (
@@ -187,6 +229,20 @@ function SemesterView({ id }) {
         </button>
       </div>
 
+      {upload && (
+        <UploadDialog
+          course={upload.course}
+          slot={upload.slot}
+          file={upload.file}
+          existing={upload.course.documents.find(({ slot }) => slot === upload.slot.id)}
+          onClose={() => setUpload(null)}
+          onUploaded={() => {
+            setUpload(null);
+            toast(`${upload.course.code}: ${upload.slot.label} uploaded. It is being read now.`);
+            reload();
+          }}
+        />
+      )}
       {dialog === "semester" && (
         <SemesterDialog
           semester={semester}
