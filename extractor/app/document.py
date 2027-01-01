@@ -11,8 +11,10 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from .models import Cancelled, Document, Page, Progress, Word
 from .ocr import LocalOCR
 from .preprocess import orient_image, preprocess_image
+from .spreadsheet import SPREADSHEETS, spreadsheet_pages
 
-SUPPORTED = {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
+SUPPORTED = {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"} | SPREADSHEETS
+UNSUPPORTED = "Choose an Excel (.xlsx), CSV, PDF, PNG, JPEG, TIFF, BMP, or WebP file."
 
 
 def text_is_usable(words: list[Word]) -> bool:
@@ -104,7 +106,7 @@ def open_document(path: str | Path, *, force_ocr: bool = False, password: str | 
                   max_pages: int | None = None, ocr: LocalOCR | None = None) -> Document:
     path = Path(path).resolve()
     if path.suffix.lower() not in SUPPORTED:
-        raise ValueError("Choose a PDF, PNG, JPEG, TIFF, BMP, or WebP file.")
+        raise ValueError(UNSUPPORTED)
     if not path.is_file():
         raise FileNotFoundError(f"Source file was not found: {path}")
     ocr = ocr or LocalOCR()
@@ -114,6 +116,10 @@ def open_document(path: str | Path, *, force_ocr: bool = False, password: str | 
         if cancel is not None and cancel.is_set():
             raise Cancelled()
 
+    if path.suffix.lower() in SPREADSHEETS:
+        progress("Reading the spreadsheet…")
+        pages, warnings = spreadsheet_pages(path.read_bytes(), path.suffix.lower())
+        return Document(path, pages, warnings=warnings)
     if path.suffix.lower() == ".pdf":
         try:
             pdf = pdfium.PdfDocument(path, password=password or None)

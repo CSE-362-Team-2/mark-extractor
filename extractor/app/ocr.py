@@ -51,7 +51,8 @@ class LocalOCR:
     def recognize(self, image: Image.Image) -> list[Word]:
         self.load()
         # RapidOCR expects OpenCV's BGR order for ndarray inputs.
-        result = self._engine(np.asarray(image.convert("RGB"))[:, :, ::-1].copy())
+        result = self._engine(np.asarray(image.convert("RGB"))[:, :, ::-1].copy(),
+                              use_det=True, use_cls=True, use_rec=True)
         if result.boxes is None or result.txts is None:
             return []
         width, height = image.size
@@ -62,3 +63,13 @@ class LocalOCR:
             words.append(Word(text, (float(x0 / width), float(y0 / height),
                                      float(x1 / width), float(y1 / height)), float(score)))
         return words
+
+    def read_cell(self, image: Image.Image) -> tuple[str, float]:
+        """Read one table cell. Text detection often misses a single handwritten
+        digit, so the whole crop goes straight to the recognition model."""
+        self.load()
+        result = self._engine(np.asarray(image.convert("RGB"))[:, :, ::-1].copy(),
+                              use_det=False, use_cls=False, use_rec=True)
+        if not result.txts:
+            return "", 0.0
+        return result.txts[0].strip(), float(result.scores[0])

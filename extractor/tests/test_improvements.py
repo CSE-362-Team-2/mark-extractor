@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+import cv2
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw, ImageFont
 
-from app.extract import detect_layout, extract_document, refine_low_confidence, validate
+from app.extract import detect_layout, extract_document, read_marks, validate
 from app.models import Document, Layout, MarkCandidate, Page, Word
 from app.preprocess import deskew, preprocess_image
 
@@ -39,42 +42,73 @@ def test_detect_layout_offers_mark_column_candidates():
     assert page.mark_candidates[0].left <= layout.mark[0] < layout.mark[1] <= page.mark_candidates[0].right
 
 
-def test_absent_codes_and_fractions_are_validated():
+def test_absent_codes_and_maximum_are_validated():
     page = table_page(marks=("12/15", "ab", "21"))
-    document = Document(Path("test.pdf"), [page], max_mark=20, absent_codes=["AB"], allow_fractions=True)
+    document = Document(Path("test.pdf"), [page], max_mark=20, absent_codes=["AB"])
     extract_document(document, autodetect=False)
-    assert document.records[0].issues == []
-    assert document.records[1].issues == []
-    assert document.records[2].issues == ["Mark exceeds 20"]
-    document.allow_fractions = False
-    validate(document)
-    assert document.records[0].issues == ["Mark is not a number"]
-    document.allow_fractions = True
-    document.records[0].mark = "15/12"
-    validate(document)
-    assert "Fraction exceeds its total" in document.records[0].issues
+    assert [row.issues for row in document.records] == [["Mark is not a number"], [], ["Mark exceeds 20"]]
 
 
-def test_low_confidence_mark_is_repaired_without_losing_the_original():
-    page = table_page(marks=("1O",), rolls=("001",), method="Local OCR", mark_confidence=.3)
+class FakeOCR:
+    def __init__(self, *cells, roll="002"):
+        self.cells, self.roll = iter(cells), roll
+
+    def read_cell(self, crop):
+        return next(self.cells)
+
+    def recognize(self, crop):
+        return [Word(self.roll, (0, 0, 1, 1), .95)]
+
+
+def write(page, *texts):
+    """Ink in the marks column that the page OCR did not see."""
+    draw = ImageDraw.Draw(page.image)
+    for text, center in zip(texts, (.3, .4, .5)):
+        draw.text((850, center * 800 - 15), text, fill="navy", font=ImageFont.load_default(size=30))
+    return page
+
+
+def test_marks_cells_are_read_one_by_one():
+    page = write(table_page(marks=("", "", ""), method="Local OCR"), "15", "", "8.5")
+    document = Document(Path("test.pdf"), [page], max_mark=20)
+    extract_document(document, autodetect=False, ocr=FakeOCR(("IS", .9), ("B,5", .8)))
+    first, second, third = document.records
+    assert (first.mark, first.raw_mark, first.confidence) == ("15", "IS", .9)
+    # No ink: the cell stays blank and no reading is invented.
+    assert (second.mark, second.issues) == ("", ["Verify OCR reading"])
+    assert (third.mark, third.issues) == ("8.5", ["Verify OCR reading"])
+
+
+def test_disagreeing_readings_get_a_low_confidence():
+    page = write(table_page(marks=("15", "16", "60"), method="Local OCR"), "15", "16", "6")
+    document = Document(Path("test.pdf"), [page], max_mark=20)
+    extract_document(document, autodetect=False, ocr=FakeOCR(("15", .9), ("10", .9), ("6", .9)))
+    assert [(row.mark, row.confidence) for row in document.records] == [("15", .9), ("10", .5), ("6", .9)]
+
+
+def test_handwriting_in_a_pdf_form_must_be_verified():
+    page = write(table_page(marks=("12", "", "")), "", "9")
     document = Document(Path("test.pdf"), [page])
-    extract_document(document, autodetect=False, refine=False)
-    row = document.records[0]
-    assert (row.mark, row.confidence) == ("1O", .3)
-    assert "Mark is not a number" in row.issues
+    extract_document(document, autodetect=False, ocr=FakeOCR(("q", .9)))
+    assert [(row.mark, row.method, row.issues) for row in document.records] == [
+        ("12", "PDF text", []), ("9", "Local OCR", ["Verify OCR reading"]), ("", "PDF text", [])]
 
-    class FakeOCR:
-        def __init__(self):
-            self.values = iter(["001", "10"])
 
-        def recognize(self, crop):
-            return [Word(next(self.values), (0, 0, 1, 1), .95)]
+def test_an_unknown_roll_is_read_again_and_otherwise_reported():
+    page = table_page(rolls=("001", "0O2", "009"), method="Local OCR")
+    document = Document(Path("test.pdf"), [page], rosters=[["001", "002", "003"], ["51", "52", "53"]])
+    extract_document(document, autodetect=False, ocr=FakeOCR(roll="002"))
+    assert [row.roll for row in document.records][:2] == ["001", "002"]
+    assert document.records[1].raw_roll == "0O2"
 
-    assert refine_low_confidence(document, FakeOCR()) == 1
-    assert (row.mark, row.raw_mark, row.confidence) == ("10", "1O", .95)
+
+def test_reviewed_rows_are_not_read_again():
+    page = write(table_page(method="Local OCR"), "15")
+    document = extract_document(Document(Path("test.pdf"), [page]), autodetect=False, refine=False)
+    document.records[0].reviewed = True
+    read_marks(document, document.records[:1], FakeOCR())
     validate(document)
-    assert "Mark is not a number" not in row.issues
-    assert "Verify OCR reading" in row.issues
+    assert document.records[0].mark == "12.5"
 
 
 def test_preprocess_deskews_a_rotated_scan():
@@ -91,21 +125,13 @@ def test_preprocess_deskews_a_rotated_scan():
     assert any("deskewed" in note for note in notes)
 
 
-def test_validation_issue_triggers_a_targeted_reread():
-    page = table_page(marks=("75",), rolls=("003",), method="Local OCR", mark_confidence=.95)
-    document = Document(Path("test.pdf"), [page], max_mark=20)
-    extract_document(document, autodetect=False, refine=False)
-    row = document.records[0]
-    assert row.issues == ["Mark exceeds 20", "Verify OCR reading"]
-
-    class FakeOCR:
-        def __init__(self):
-            self.values = iter(["003", "7.5"])
-
-        def recognize(self, crop):
-            return [Word(next(self.values), (0, 0, 1, 1), .95)]
-
-    assert refine_low_confidence(document, FakeOCR()) == 1
-    assert row.mark == "7.5"
-    validate(document)
-    assert row.issues == ["Verify OCR reading"]
+@pytest.mark.ocr
+def test_handwriting_style_digits_are_read():
+    page = table_page(marks=("", "", ""), method="Local OCR")
+    canvas = np.asarray(page.image).copy()
+    for text, center in zip(("37", "5", "48"), (.3, .4, .5)):
+        cv2.putText(canvas, text, (845, int(center * 800) + 16), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, 1.5, (20, 30, 120), 3,
+                    cv2.LINE_AA)
+    page.image = Image.fromarray(canvas)
+    document = extract_document(Document(Path("test.pdf"), [page], max_mark=60), autodetect=False)
+    assert [row.mark for row in document.records] == ["37", "5", "48"]

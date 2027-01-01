@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mark-extractor-service"
 version = "1.0.0"
-description = "Internal service that reads student rolls and marks from PDF and image marksheets"
+description = "Internal service that reads student rolls and marks from spreadsheet, PDF and image marksheets"
 requires-python = ">=3.11,<3.14"
 dependencies = [
   "pypdfium2==5.14.0",
@@ -14,6 +14,7 @@ dependencies = [
   "opencv-python-headless==5.0.0.93",
   "rapidocr==3.10.0",
   "onnxruntime==1.31.0",
+  "openpyxl>=3.1,<4",
   "fastapi>=0.115,<1",
   "uvicorn>=0.30,<1",
   "python-multipart>=0.0.20,<1",

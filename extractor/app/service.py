@@ -13,12 +13,11 @@ from threading import Event
 
 from PIL import Image
 
-from .columns import discover_columns, table_preview
 from .document import open_document, reocr_pages
-from .extract import extract_document, extract_page, normalize, validate
+from .extract import extract_document, extract_page, normalize, read_marks, validate
 from .models import Cancelled, Document, InvalidRequest, Page
 from .ocr import LocalOCR
-from .schemas import DiscoverRequest, PageData, ReextractRequest, TableRequest, ValidateRequest
+from .schemas import PageData, ReextractRequest, ValidateRequest, ValidationSettings
 
 LOG = logging.getLogger(__name__)
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
@@ -63,7 +62,13 @@ def build_document(pages: list[PageData], records, images: dict[int, bytes] | No
     return Document(Path(), built, records)
 
 
-def extract(data: bytes, suffix: str, *, force_ocr: bool, password: str | None,
+def apply_settings(document: Document, settings: ValidationSettings) -> None:
+    document.max_mark = settings.max_mark
+    document.absent_codes = settings.absent_codes
+    document.rosters = settings.rosters
+
+
+def extract(data: bytes, suffix: str, settings: ValidationSettings, *, force_ocr: bool, password: str | None,
             ocr: LocalOCR, cancel: Event, emit: Emit) -> None:
     """Emit progress, then every page, then the result, or one error."""
     def progress(message: str) -> None:
@@ -77,6 +82,7 @@ def extract(data: bytes, suffix: str, *, force_ocr: bool, password: str | None,
             source.write_bytes(data)
             document = open_document(source, force_ocr=force_ocr, password=password, cancel=cancel,
                                      max_pages=MAX_PAGES, progress=progress, ocr=ocr)
+        apply_settings(document, settings)
         progress("Pairing rolls and marks by row…")
         extract_document(document, ocr=ocr, cancel=cancel)
         if not document.records and any(page.method == "PDF text" for page in document.pages):
@@ -105,9 +111,7 @@ def reextract(request: ReextractRequest, images: dict[int, bytes], *, ocr: Local
     stop_if(cancel)
     document = build_document(request.pages, request.records, images)
     document.warnings = request.warnings
-    document.max_mark = request.max_mark
-    document.absent_codes = request.absent_codes
-    document.allow_fractions = request.allow_fractions
+    apply_settings(document, request)
     if request.page > len(document.pages):
         raise InvalidRequest("Page not found.")
 
@@ -130,6 +134,7 @@ def reextract(request: ReextractRequest, images: dict[int, bytes], *, ocr: Local
             extract_document(document, autodetect=False, ocr=ocr, cancel=cancel)
         else:
             rows = extract_page(page)
+            read_marks(document, rows, ocr, cancel=cancel)
             document.records = [row for row in document.records if row.page != page.number] + rows
             document.records.sort(key=lambda row: (row.page, row.box[1]))
             document.warnings = [warning for warning in document.warnings
@@ -143,19 +148,9 @@ def reextract(request: ReextractRequest, images: dict[int, bytes], *, ocr: Local
 
 
 def revalidate(request: ValidateRequest) -> dict:
-    document = Document(Path(), [], request.records, request.max_mark,
-                        absent_codes=request.absent_codes, allow_fractions=request.allow_fractions)
+    document = Document(Path(), [], request.records)
+    apply_settings(document, request)
     for row in document.records:
         row.roll, row.mark = normalize(row.roll), normalize(row.mark)
     validate(document)
     return {"records": [asdict(row) for row in document.records]}
-
-
-def discover(request: DiscoverRequest, images: dict[int, bytes]) -> dict:
-    document = build_document(request.pages, request.records, images)
-    document.export_columns = request.export_columns
-    return {"columns": [asdict(column) for column in discover_columns(document)]}
-
-
-def table(request: TableRequest) -> dict:
-    return table_preview(build_document(request.pages, request.records), request.columns, request.overrides)

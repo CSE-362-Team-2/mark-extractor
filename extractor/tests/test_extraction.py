@@ -26,8 +26,8 @@ def table_page(rolls=("001", "002", "003"), marks=("12.5", "", "0")):
 def test_blank_mark_does_not_shift_rows():
     doc = extract_document(Document(Path("test.pdf"), [table_page()]), autodetect=False)
     assert [(r.roll, r.mark) for r in doc.records] == [("001", "12.5"), ("002", ""), ("003", "0")]
-    assert doc.records[1].issues == ["Missing mark"]
-    assert not doc.records[2].issues
+    # A blank mark counts as 0, so it is not an issue.
+    assert all(not row.issues for row in doc.records)
 
 
 def test_missing_roll_is_kept_in_a_ruled_row():
@@ -69,4 +69,4 @@ def test_ambiguous_ocr_is_not_silently_fixed():
     doc = extract_document(Document(Path("test.pdf"), [table_page(("O01", "002", "003"), ("1O", "AB", "---"))]), autodetect=False)
     assert doc.records[0].roll == "O01"
     assert doc.records[0].issues == ["Roll must contain digits only", "Mark is not a number"]
-    assert doc.records[2].issues == ["Missing mark"]
+    assert doc.records[2].issues == []

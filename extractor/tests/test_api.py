@@ -16,7 +16,7 @@ from app import main, service
 from conftest import run_extract
 from marksheets import PASSWORD, marksheet_pdf, pairs, scan_png
 
-SETTINGS = {"max_mark": None, "absent_codes": [], "allow_fractions": True}
+SETTINGS = {"max_mark": None, "absent_codes": [], "rosters": []}
 
 
 @pytest.fixture(scope="module")
@@ -114,7 +114,6 @@ def test_reextract_one_page_then_auto(client, extracted):
     changed = reextract(client, extracted, scope="page", layout=layout).json()
     marks = [mark for _roll, mark in read(changed["records"])]
     assert marks == ["15", "18.5", "", "9", "12", "20", "7.5", "33.5", "24", "29.5", "38", "9"]
-    assert changed["records"][2]["issues"] == ["Missing mark"]
     assert changed["pages"][0]["layout"]["label"] == "Custom marks column"
 
     everywhere = reextract(client, extracted, scope="all", layout=layout).json()
@@ -148,7 +147,7 @@ def test_validate_normalises_and_recomputes_issues(client, extracted):
     first, second, third, fourth, fifth = (dict(row) for row in extracted["records"][:5])
     first.update(roll=" ০১০০১ ", mark="১২.৫", issues=["Stale"])
     second.update(roll=third["roll"], mark="ab")
-    third.update(mark="12/15")
+    third.update(mark="")
     fourth.update(mark="41")
     fifth.update(roll="", mark="-1")
     rows = client.post("/validate", json={"records": [first, second, third, fourth, fifth], **SETTINGS,
@@ -157,28 +156,28 @@ def test_validate_normalises_and_recomputes_issues(client, extracted):
     assert rows[1]["issues"] == rows[2]["issues"] == ["Duplicate roll"]
     assert rows[3]["issues"] == ["Mark exceeds 40"]
     assert rows[4]["issues"] == ["Missing roll", "Negative mark"]
-    strict = client.post("/validate", json={"records": [third], **SETTINGS, "allow_fractions": False}).json()
-    assert strict["records"][0]["issues"] == ["Mark is not a number"]
+    listed = client.post("/validate", json={"records": [first, fourth], **SETTINGS, "max_mark": 50,
+                                            "rosters": [["01001", "7"], ["1"]]}).json()["records"]
+    assert [row["issues"] for row in listed] == [[], ["Roll is not in the student list"]]
     response = client.post("/validate", json={"records": [], **SETTINGS, "max_mark": -5})
     assert response.status_code == 422 and response.json()["detail"].startswith("max_mark: ")
 
 
-def test_columns_discover_and_table(client, extracted):
-    payload = {"pages": extracted["pages"], "records": extracted["records"], "export_columns": None}
-    response = send_pages(client, "/columns/discover", payload, extracted["images"])
-    assert response.status_code == 200, response.text
-    columns = response.json()["columns"]
-    assert [column["name"] for column in columns] == ["SL", "Roll", "Name of the Student", "Quiz (20)", "Marks"]
+def test_extract_uses_the_settings(client, pdf):
+    settings = {"max_mark": 35, "rosters": [["1001", "1002"], []]}
+    rows = run_extract(client, "marks.pdf", pdf, settings=json.dumps(settings))[-1]["records"]
+    assert [row["issues"] for row in rows[:3]] == [[], ["Mark exceeds 35"], ["Roll is not in the student list"]]
 
-    body = {"pages": extracted["pages"], "records": extracted["records"], "columns": columns[1:3],
-            "overrides": {"p1-r1": {"source-2": "Renamed"}}}
-    table = client.post("/columns/table", json=body).json()
-    assert table["row_count"] == 12
-    assert table["rows"][0]["values"] == {"roll": "1001", "source-2": "Renamed"}
-    assert table["rows"][0]["status"] == "Ready"
-    default = client.post("/columns/table", json={**body, "columns": None, "overrides": {}}).json()
-    assert [column["name"] for column in default["columns"]] == ["Roll", "Marks"]
-    assert client.post("/columns/table", json={**body, "columns": []}).status_code == 422
+
+def test_student_list(client):
+    sheet = b"Sl. No.,Class roll,Exam Roll,Name\n1,51,1001,Amina\n2,52,1002,Borhan\n3,,,\n"
+    answer = client.post("/students", files={"file": ("list.csv", sheet)})
+    assert answer.json()["students"][1] == {"class_roll": "52", "exam_roll": "1002", "name": "Borhan"}
+    assert client.post("/students", files={"file": ("list.pdf", b"%PDF-")}).status_code == 415
+    for bad, reason in ((b"a,b\n1,2\n", "Could not find"), (sheet.replace(b"1002", b"1001"), "twice"),
+                        (sheet.replace(b"1002", b""), "missing"), (sheet.replace(b"1002", b"10-2"), "not a valid")):
+        answer = client.post("/students", files={"file": ("list.csv", bad)})
+        assert answer.status_code == 422 and reason in answer.json()["detail"]
 
 
 @pytest.fixture
