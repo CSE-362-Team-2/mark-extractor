@@ -357,6 +357,45 @@ def _crop_cell(image, x0: float, x1: float, y0: float, y1: float):
                        resample=Image.Resampling.LANCZOS)
 
 
+def _drop_denominator(ink: np.ndarray) -> None:
+    """Keep only the 85 of a mark written as 85 over 100, or it could be read as 100."""
+    ys, xs = np.nonzero(ink)
+    if not len(ys):
+        return
+    top, left = ys.min(), xs.min()
+    height, width = np.ptp(ys) + 1, np.ptp(xs) + 1
+    thick = cv2.dilate(ink, np.ones((3, 1), np.uint8))
+    steps = np.arange(width)
+    # Digits often touch the line, so look for a straight stroke through the middle.
+    best, line = 0.0, None
+    for slope in np.linspace(-.3, .3, 25):
+        for middle in range(int(top + height * .35), int(top + height * .65) + 1):
+            path = np.rint(middle + slope * (steps - width / 2)).astype(int)
+            if path.min() < 0 or path.max() >= len(ink):
+                continue
+            filled = float(thick[path, left + steps].mean())
+            if filled > best:
+                best, line = filled, path
+    if line is None or best < .9:
+        return
+    stroke = max(2, height // 20)
+    rows = np.arange(len(ink))[:, None]
+    above, below = rows < line - stroke, rows > line + stroke
+    area = ink[:, left:left + width]
+    # The line is longer than the numbers, and the lower one has several digits.
+    # Without these checks, the strokes of an ordinary 22 or 44 could match.
+    digits = area & (abs(rows - line) > height * .12)  # the ends of a line may bend
+    end = max(2, width // 20)
+    if digits[:, :end].any() or digits[:, -end:].any() or not (area & above).any():
+        return
+    if (area & below).any(axis=0).mean() < .35:
+        return  # only the stems of a 44
+    _, _, stats, _ = cv2.connectedComponentsWithStats(area & below.astype(np.uint8), connectivity=8)
+    if sum(h > height * .2 for h in stats[1:, cv2.CC_STAT_HEIGHT]) < 2:
+        return
+    area[~above] = 0
+
+
 def _ink(page: Page, x0: float, x1: float, y0: float, y1: float) -> Image.Image | None:
     """The writing inside a cell, without its borders. None when the cell is empty."""
     width, height = page.image.size
@@ -385,6 +424,7 @@ def _ink(page: Page, x0: float, x1: float, y0: float, y1: float) -> Image.Image 
             part[:edge], part[rows - edge:] = False, False
             part[:, :edge], part[:, columns - edge:] = False, False
         keep[part] = 1
+    _drop_denominator(keep)
     if np.count_nonzero(keep) < max(12, rows * columns * .002):
         return None
     ys, xs = np.nonzero(keep)

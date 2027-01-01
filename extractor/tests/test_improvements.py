@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from app.extract import detect_layout, extract_document, read_marks, validate
+from app.extract import _drop_denominator, detect_layout, extract_document, read_marks, validate
 from app.models import Document, Layout, MarkCandidate, Page, Word
 from app.preprocess import deskew, preprocess_image
 
@@ -135,3 +135,30 @@ def test_handwriting_style_digits_are_read():
     page.image = Image.fromarray(canvas)
     document = extract_document(Document(Path("test.pdf"), [page], max_mark=60), autodetect=False)
     assert [row.mark for row in document.records] == ["37", "5", "48"]
+
+
+def test_only_the_upper_part_of_a_fraction_is_a_mark():
+    def cell(draw_line):
+        image = Image.new("L", (120, 100), 0)
+        draw = ImageDraw.Draw(image)
+        font = ImageFont.load_default(size=32)
+        draw.text((40, 8), "85", font=font, fill=1)
+        draw.text((32, 56), "100", font=font, fill=1)
+        if draw_line:
+            draw.line((14, 54, 106, 42), fill=1, width=3)
+        return np.array(image)
+
+    fraction, before = cell(True), cell(True)
+    _drop_denominator(fraction)
+    assert fraction[:36].sum() == before[:36].sum() and fraction[60:].sum() == 0
+
+    # Without a line, and for crossbars with only stems below, nothing is removed.
+    fours = np.zeros((100, 120), np.uint8)
+    for x in (15, 62):
+        cv2.line(fours, (x + 22, 10), (x, 60), 1, 4)
+        cv2.line(fours, (x, 60), (x + 44, 60), 1, 4)
+        cv2.line(fours, (x + 32, 35), (x + 32, 90), 1, 4)
+    for ink in (cell(False), fours):
+        before = ink.copy()
+        _drop_denominator(ink)
+        assert (ink == before).all()

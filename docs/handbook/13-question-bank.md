@@ -306,7 +306,7 @@ An upload crashed the page, because an animation wrote to an element that React 
 ## Testing and deployment
 
 **How did you test?**
-51 tests in the extractor, 9 for the rules of the results, 337 checks through the API, linting, type checks, and the full workflow in a browser. [Chapter 12](12-testing-and-devops.md)
+52 tests in the extractor, 9 for the rules of the results, 337 checks through the API, linting, type checks, and the full workflow in a browser. [Chapter 12](12-testing-and-devops.md)
 
 **What is the difference between unit and integration tests?**
 A unit test checks one piece alone, like our tests for the 3rd examiner. Our API tests use the real server, database and extractor together.

@@ -6,7 +6,7 @@
 
 | Level | Tool | Checks |
 | :-- | :-- | :-- |
-| Extractor | pytest, 51 tests | Spreadsheets, reading, layout, rows, handwriting, validation, streaming, cancelling |
+| Extractor | pytest, 52 tests | Spreadsheets, reading, layout, rows, handwriting, validation, streaming, cancelling |
 | Rules | Node's test runner, 9 tests | 3rd examiner, grade points, CGPA, open points |
 | API | Postman collections run by Newman, 337 checks | Real HTTP against the real server, database and extractor |
 | Static | TypeScript, ESLint | Types, common mistakes, React rules |

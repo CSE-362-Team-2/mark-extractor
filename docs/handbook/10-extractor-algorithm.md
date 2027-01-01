@@ -181,7 +181,8 @@ On scans, `read_marks` reads each marks cell again by itself. `_ink` prepares th
 2. Group them into connected shapes.
 3. Remove shapes that are long, thin and at the edge: these are the table lines. A digit that touches a line is cut free.
 4. If almost nothing is left, or only a dash, the cell is **blank**, and the model is not asked. It would invent something.
-5. Crop closely around the writing.
+5. If the mark is a fraction such as 85 over 100, keep only the part above the line. Otherwise it could be read as 100.
+6. Crop closely around the writing.
 
 Then the model reads it, and `_as_mark` translates letters that stand for digits: `O` becomes 0, `l` becomes 1, `S` becomes 5.
 
@@ -280,6 +281,7 @@ With about 90 words and 12 rows, everything after reading took 0.1 seconds, most
 ## Limits we know about
 
 - The table needs a roll column on the left of the marks column.
+- A handwritten fraction must have a line between its numbers. `85/100` on one line is flagged, not understood.
 - Merged cells and several tables on a page are not understood.
 - Headers are recognised in English only. With a student list, the roll column is found without one.
 - The weights and limits were chosen by trying examples. A labelled set of real marksheets would allow us to measure and tune them.
