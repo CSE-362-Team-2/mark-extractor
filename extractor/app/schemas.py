@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from .models import ExportColumn, Layout, MarkCandidate, Record, Word
+from .models import Layout, MarkCandidate, Record, Word
 
 
 class PageData(BaseModel):
@@ -20,7 +20,7 @@ class PageData(BaseModel):
 class ValidationSettings(BaseModel):
     max_mark: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     absent_codes: list[str] = []
-    allow_fractions: bool = True
+    rosters: list[list[str]] = []
 
 
 class ValidateRequest(ValidationSettings):
@@ -46,16 +46,3 @@ class ReextractRequest(ValidationSettings):
                 and 0 <= self.layout.top < self.layout.bottom <= 1):
             raise ValueError("Select separate roll and marks columns from left to right, and a non-empty row area.")
         return self
-
-
-class DiscoverRequest(BaseModel):
-    pages: list[PageData]
-    records: list[Record]
-    export_columns: list[ExportColumn] | None = None
-
-
-class TableRequest(BaseModel):
-    pages: list[PageData]
-    records: list[Record]
-    columns: list[ExportColumn] | None = None
-    overrides: dict[str, dict[str, str]] = {}

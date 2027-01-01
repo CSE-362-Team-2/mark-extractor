@@ -80,24 +80,15 @@ class Record:
 
 
 @dataclass
-class ExportColumn:
-    id: str
-    name: str
-    kind: str = "text"
-    source: str = "region"
-    regions: dict[str, Box] = field(default_factory=dict)
-
-
-@dataclass
 class Document:
     source: Path
     pages: list[Page]
     records: list[Record] = field(default_factory=list)
     max_mark: float | None = None
     warnings: list[str] = field(default_factory=list)
-    export_columns: list[ExportColumn] | None = None
     absent_codes: list[str] = field(default_factory=list)
-    allow_fractions: bool = True
+    # The exam rolls and the class rolls of the semester. Empty: any roll is accepted.
+    rosters: list[list[str]] = field(default_factory=list)
 
 
 class Cancelled(Exception):

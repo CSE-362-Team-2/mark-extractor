@@ -4,14 +4,8 @@ html[data-theme="light"] {
 }
 
 html[data-theme="light"] .app-footer,
-html[data-theme="light"] .recent-text small,
 html[data-theme="light"] .sidebar-empty,
-html[data-theme="light"] .upload-formats,
-html[data-theme="light"] .progress-copy .progress-note,
-html[data-theme="light"] .designer-hint,
-html[data-theme="light"] .designer-header p,
-html[data-theme="light"] .designer-section-heading p,
-html[data-theme="light"] .designer-export-note {
+html[data-theme="light"] .progress-copy .progress-note {
   color: #526258;
 }
 

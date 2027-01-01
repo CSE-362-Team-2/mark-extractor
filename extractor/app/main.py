@@ -19,11 +19,12 @@ from pydantic import BaseModel, ValidationError
 from starlette.datastructures import UploadFile
 
 from . import service
-from .document import SUPPORTED
+from .document import SUPPORTED, UNSUPPORTED
 from .models import Cancelled, InvalidRequest
 from .ocr import LocalOCR
-from .schemas import DiscoverRequest, ReextractRequest, TableRequest, ValidateRequest
+from .schemas import ReextractRequest, ValidateRequest, ValidationSettings
 from .service import MAX_PAGES, MAX_UPLOAD_BYTES
+from .spreadsheet import SPREADSHEETS, read_students
 
 # PDFium is not thread-safe and OCR uses every core it gets, so a single worker
 # runs extractions and re-extractions one after another. It also owns the models.
@@ -115,21 +116,22 @@ async def extract(request: Request):
             raise InvalidRequest("The file field is missing.")
         suffix = Path(file.filename or "").suffix.lower()
         if suffix not in SUPPORTED:
-            raise HTTPException(415, "Choose a PDF, PNG, JPEG, TIFF, BMP, or WebP file.")
+            raise HTTPException(415, UNSUPPORTED)
         data = await file.read(MAX_UPLOAD_BYTES + 1)
         force_ocr = form.get("force_ocr") in ("true", "1", "on")
         password = form.get("password")
+        settings = ValidationSettings.model_validate_json(str(form.get("settings") or "{}"))
     if not data:
         raise HTTPException(400, "The file is empty. Choose a PDF or image with a marksheet.")
     if len(data) > MAX_UPLOAD_BYTES:
         raise too_large
     return StreamingResponse(
-        extraction_lines(request, data, suffix, force_ocr, password if isinstance(password, str) else None),
+        extraction_lines(request, data, suffix, settings, force_ocr, password if isinstance(password, str) else None),
         media_type="application/x-ndjson")
 
 
-async def extraction_lines(request: Request, data: bytes, suffix: str, force_ocr: bool,
-                           password: str | None) -> AsyncIterator[str]:
+async def extraction_lines(request: Request, data: bytes, suffix: str, settings: ValidationSettings,
+                           force_ocr: bool, password: str | None) -> AsyncIterator[str]:
     loop = asyncio.get_running_loop()
     lines: asyncio.Queue[str | None] = asyncio.Queue(maxsize=1)
     cancel = Event()
@@ -147,7 +149,7 @@ async def extraction_lines(request: Request, data: bytes, suffix: str, force_ocr
 
     def work() -> None:
         try:
-            service.extract(data, suffix, force_ocr=force_ocr, password=password, ocr=ocr, cancel=cancel,
+            service.extract(data, suffix, settings, force_ocr=force_ocr, password=password, ocr=ocr, cancel=cancel,
                             emit=lambda event: send(json.dumps(event, ensure_ascii=False) + "\n"))
             send(None)
         except Cancelled:
@@ -195,12 +197,16 @@ async def validate(payload: ValidateRequest):
     return await respond(service.revalidate, payload)
 
 
-@app.post("/columns/discover")
-async def discover(request: Request):
-    payload, images = await page_form(request, DiscoverRequest)
-    return await respond(service.discover, payload, images)
-
-
-@app.post("/columns/table")
-async def table(payload: TableRequest):
-    return await respond(service.table, payload)
+@app.post("/students")
+async def students(request: Request):
+    async with request.form(max_files=1) as form:
+        file = form.get("file")
+        if not isinstance(file, UploadFile):
+            raise InvalidRequest("The file field is missing.")
+        suffix = Path(file.filename or "").suffix.lower()
+        if suffix not in SPREADSHEETS:
+            raise HTTPException(415, "Choose an Excel (.xlsx) or CSV file.")
+        data = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, "The file exceeds the 50 MB limit.")
+    return await respond(read_students, data, suffix)

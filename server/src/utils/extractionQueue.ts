@@ -1,5 +1,7 @@
 import { DocumentModel } from "../models/documentModel.js";
+import { CourseModel } from "../models/courseModel.js";
 import type { DocumentPage, PageData } from "../types/documentType.js";
+import { ABSENT_CODES } from "./marks.js";
 import { extractorClient, ExtractorError } from "./extractorClient.js";
 import { storage } from "./storage.js";
 
@@ -22,7 +24,16 @@ const extract = async (job: Job): Promise<void> => {
         filename: document.filename,
         mime_type: document.mime_type,
       },
-      { force_ocr: document.force_ocr, password: job.password, signal },
+      {
+        settings: {
+          max_mark: document.max_mark,
+          absent_codes: ABSENT_CODES,
+          rosters: await CourseModel.getRosters(document.course_id),
+        },
+        force_ocr: document.force_ocr,
+        password: job.password,
+        signal,
+      },
     );
     const pages: (PageData & DocumentPage)[] = [];
     for await (const event of events) {

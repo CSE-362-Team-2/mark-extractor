@@ -49,7 +49,7 @@ const stateOf = (row) => {
   return row.reviewed ? "Verified by you" : "No validation issues";
 };
 
-export default function RowDetail({ row, image, disabled, onEdit, onVerify }) {
+export default function RowDetail({ row, image, disabled, onEdit, onDelete, onVerify }) {
   return (
     <div className="row-detail">
       <div className="row-detail-header">
@@ -60,6 +60,14 @@ export default function RowDetail({ row, image, disabled, onEdit, onVerify }) {
         <button className="text-button" disabled={disabled} onClick={() => onEdit(row)}>
           <Icon name="edit" />
           Edit values
+        </button>
+        <button
+          className="text-button danger-text"
+          disabled={disabled}
+          onClick={() => onDelete(row)}
+        >
+          <Icon name="trash" />
+          Delete row
         </button>
       </div>
       {row.method !== "Manual" && <RowCrop image={image} box={row.box} />}

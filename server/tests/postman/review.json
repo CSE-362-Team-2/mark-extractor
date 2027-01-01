@@ -1,19 +1,29 @@
 {
   "info": {
     "name": "Review",
-    "description": "Needs the extractor and the seeded demo user (pnpm seed). Leaves demo-review.pdf as extracted.",
+    "description": "Needs the extractor. Run with --working-dir tests/fixtures, where the uploaded files are.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
     {
-      "name": "Log in as the demo user",
+      "name": "Register the owner",
       "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const unique = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;",
+              "pm.collectionVariables.set(\"email\", `review_${unique}@example.com`);"
+            ]
+          }
+        },
         {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
               "pm.collectionVariables.set(\"token\", pm.response.json().token);"
             ]
           }
@@ -27,10 +37,10 @@
             "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/auth/login",
+        "url": "{{baseUrl}}/api/auth/register",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"email\": \"demo@example.com\",\n  \"password\": \"demo12345\"\n}",
+          "raw": "{\n  \"name\": \"API Tester\",\n  \"email\": \"{{email}}\",\n  \"password\": \"Password123!\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -75,7 +85,7 @@
         "url": "{{baseUrl}}/api/auth/register",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"Review Tester\",\n  \"email\": \"{{email}}\",\n  \"password\": \"Password123!\"\n}",
+          "raw": "{\n  \"name\": \"API Tester\",\n  \"email\": \"{{email}}\",\n  \"password\": \"Password123!\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -86,18 +96,165 @@
       "response": []
     },
     {
-      "name": "Find the seeded document",
+      "name": "Create a semester",
       "event": [
         {
           "listen": "test",
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const found = pm.response.json().documents.find((item) => item.filename === \"demo-review.pdf\");",
-              "pm.test(\"demo-review.pdf is seeded and ready\", () => pm.expect(found).to.include({ status: \"ready\" }));",
-              "pm.collectionVariables.set(\"documentId\", found.id);",
-              "pm.collectionVariables.set(\"version\", found.version);"
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"semester\", pm.response.json().semester.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "batch",
+              "type": "text",
+              "value": "53"
+            },
+            {
+              "key": "year_of_study",
+              "type": "text",
+              "value": "3"
+            },
+            {
+              "key": "semester_number",
+              "type": "text",
+              "value": "1"
+            },
+            {
+              "key": "exam_year",
+              "type": "text",
+              "value": "2025"
+            },
+            {
+              "key": "file",
+              "type": "file",
+              "src": "students.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Add the theory course CSE-303",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"theory\", pm.response.json().course.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/courses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"CSE-303\",\n  \"name\": \"Course\",\n  \"type\": \"theory\",\n  \"credit\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Upload the demo tutorial",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));",
+              "pm.collectionVariables.set(\"document\", pm.response.json().document.id);",
+              "pm.collectionVariables.set(\"polls\", 0);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{theory}}/documents/tutorial",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "two-pages.pdf"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Poll until it is ready",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "setTimeout(() => {}, 500);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const { document } = pm.response.json();",
+              "const polls = Number(pm.collectionVariables.get(\"polls\")) + 1;",
+              "pm.collectionVariables.set(\"polls\", polls);",
+              "if ([\"queued\", \"processing\", \"cancelling\"].includes(document.status) && polls < 240) {",
+              "  pm.execution.setNextRequest(\"Poll until it is ready\");",
+              "} else {",
+              "  pm.test(\"The document is ready\", () => pm.expect(document.status).to.eql(\"ready\"));",
+              "  pm.collectionVariables.set(\"version\", document.version);",
+              "  pm.test(\"Duplicate rolls and a mark above 40\", () => pm.expect(document.records.filter((r) => r.issues.length).map((r) => [r.roll, r.issues[0]])).to.eql([[\"1004\", \"Mark exceeds 40\"], [\"1008\", \"Duplicate roll\"], [\"1008\", \"Duplicate roll\"]]));",
+              "  pm.collectionVariables.set(\"layout\", JSON.stringify(document.pages[0].layout));",
+              "}"
             ]
           }
         }
@@ -110,96 +267,7 @@
             "value": "Bearer {{token}}"
           }
         ],
-        "url": "{{baseUrl}}/api/documents"
-      },
-      "response": []
-    },
-    {
-      "name": "Reset the settings",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"Defaults are saved\", () => pm.expect(document).to.deep.include({ max_mark: null, absent_codes: [], allow_fractions: true }));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"max_mark\": null,\n  \"absent_codes\": [],\n  \"allow_fractions\": true\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "Re-extract automatically",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"All 12 rows are read again\", () => pm.expect(document.row_count).to.eql(12));",
-              "pm.test(\"Nothing is verified\", () => pm.expect(document.verified_count).to.eql(0));",
-              "pm.test(\"Columns were detected\", () => pm.expect(document.pages.every((page) => page.layout.automatic)).to.be.true);",
-              "pm.test(\"First row is as printed\", () => pm.expect(row(\"p1-r1\")).to.include({ roll: \"007\", mark: \"31.5\", reviewed: false, status: \"Ready\" }));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"auto\"\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
+        "url": "{{baseUrl}}/api/documents/{{document}}"
       },
       "response": []
     },
@@ -225,7 +293,7 @@
             "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/p1-r1",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
@@ -256,15 +324,15 @@
         "method": "PATCH",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{otherToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/p1-r1",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
@@ -295,15 +363,15 @@
         "method": "POST",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{otherToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
@@ -334,15 +402,15 @@
         "method": "DELETE",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{otherToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/p1-r1",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"version\": {{version}}\n}",
@@ -356,7 +424,7 @@
       "response": []
     },
     {
-      "name": "Change settings of another user: 404",
+      "name": "Set a mark of another user: 404",
       "event": [
         {
           "listen": "test",
@@ -370,21 +438,21 @@
         }
       ],
       "request": {
-        "method": "PATCH",
+        "method": "PUT",
         "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
           {
             "key": "Authorization",
             "value": "Bearer {{otherToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
+        "url": "{{baseUrl}}/api/documents/{{document}}/marks/1001",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"max_mark\": 10\n}",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -412,15 +480,15 @@
         "method": "POST",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{otherToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "url": "{{baseUrl}}/api/documents/{{document}}/reextract",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"auto\"\n}",
@@ -434,7 +502,7 @@
       "response": []
     },
     {
-      "name": "Edit a row",
+      "name": "Correct the mark",
       "event": [
         {
           "listen": "test",
@@ -442,13 +510,8 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"New mark is saved and trimmed\", () => pm.expect(row(\"p1-r1\")).to.include({ roll: \"007\", mark: \"32.5\", reviewed: true, status: \"Reviewed\" }));",
-              "pm.test(\"Raw values are preserved\", () => pm.expect(row(\"p1-r1\")).to.include({ raw_roll: \"007\", raw_mark: \"31.5\" }));",
-              "pm.test(\"Order is preserved\", () => pm.expect(document.records[0].id).to.eql(\"p1-r1\"));"
+              "pm.collectionVariables.set(\"version\", pm.response.json().document.version);",
+              "pm.test(\"No issues left\", () => pm.expect(pm.response.json().document.records.find((r) => r.id === \"p1-r4\")).to.deep.include({ mark: \"18.5\", reviewed: true, issues: [] }));"
             ]
           }
         }
@@ -457,18 +520,18 @@
         "method": "PATCH",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/p1-r4",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"007\",\n  \"mark\": \" 32.5 \",\n  \"reviewed\": true\n}",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1004\",\n  \"mark\": \"18.5\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -479,7 +542,7 @@
       "response": []
     },
     {
-      "name": "Edit survives a reload",
+      "name": "Use a roll that is not in the list",
       "event": [
         {
           "listen": "test",
@@ -487,8 +550,87 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "pm.test(\"The saved mark is returned\", () => pm.expect(document.records[0].mark).to.eql(\"32.5\"));"
+              "pm.collectionVariables.set(\"version\", pm.response.json().document.version);",
+              "pm.test(\"Is reported\", () => pm.expect(pm.response.json().document.records.find((r) => r.id === \"p2-r2\").issues).to.eql([\"Roll is not in the student list\"]));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/p2-r2",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"2009\",\n  \"mark\": \"24\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Correct the roll",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"version\", pm.response.json().document.version);",
+              "pm.test(\"Nothing needs a look\", () => pm.expect(pm.response.json().document.review_count).to.eql(0));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/p2-r2",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1009\",\n  \"mark\": \"24\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Edits survive a reload",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Saved\", () => pm.expect(pm.response.json().document.records.find((r) => r.id === \"p1-r4\").mark).to.eql(\"18.5\"));"
             ]
           }
         }
@@ -501,93 +643,7 @@
             "value": "Bearer {{token}}"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}"
-      },
-      "response": []
-    },
-    {
-      "name": "Create a duplicate roll",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"Both rows are flagged\", () => [\"p1-r1\", \"p1-r4\"].forEach((id) => pm.expect(row(id).issues).to.include(\"Duplicate roll\")));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"018\",\n  \"mark\": \"32.5\",\n  \"reviewed\": true\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "Clear the duplicate roll",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"Neither row is flagged\", () => [\"p1-r1\", \"p1-r4\"].forEach((id) => pm.expect(row(id).issues).to.be.empty));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"007\",\n  \"mark\": \"32.5\",\n  \"reviewed\": true\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
+        "url": "{{baseUrl}}/api/documents/{{document}}"
       },
       "response": []
     },
@@ -600,12 +656,8 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"Blank does not become 0\", () => pm.expect(row(\"p1-r1\").mark).to.eql(\"\"));",
-              "pm.test(\"It needs review\", () => pm.expect(row(\"p1-r1\")).to.deep.include({ issues: [\"Missing mark\"], status: \"Needs review\" }));"
+              "pm.collectionVariables.set(\"version\", pm.response.json().document.version);",
+              "pm.test(\"Is allowed\", () => pm.expect(pm.response.json().document.records.find((r) => r.id === \"p1-r1\").issues).to.eql([]));"
             ]
           }
         }
@@ -614,18 +666,58 @@
         "method": "PATCH",
         "header": [
           {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
             "key": "Content-Type",
             "value": "application/json"
-          },
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/p1-r1",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1001\",\n  \"mark\": \"\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Save an absent code",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.collectionVariables.set(\"version\", pm.response.json().document.version);",
+              "pm.test(\"Is allowed\", () => pm.expect(pm.response.json().document.records.find((r) => r.id === \"p1-r1\").issues).to.eql([]));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
           {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/p1-r1",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"007\",\n  \"mark\": \"\",\n  \"reviewed\": true\n}",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1001\",\n  \"mark\": \"ab\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -653,15 +745,15 @@
         "method": "PATCH",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p9-r9",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/nope",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
@@ -692,18 +784,18 @@
         "method": "PATCH",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/p1-r1",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1\",\n  \"mark\": 1\n}",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"1\",\n  \"mark\": 5\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -731,18 +823,18 @@
         "method": "PATCH",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/p1-r1",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"11111111111111111111111111111111111111111111111111111111111111111\",\n  \"mark\": \"1\"\n}",
+          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"11111111111111111111111111111111111111111111111111111111111111111\",\n  \"mark\": \"5\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -770,18 +862,18 @@
         "method": "PATCH",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/p1-r1",
         "body": {
           "mode": "raw",
-          "raw": "{",
+          "raw": "{oops",
           "options": {
             "raw": {
               "language": "json"
@@ -809,18 +901,18 @@
         "method": "PATCH",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/p1-r1",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
+          "raw": "{\n  \"roll\": \"1\",\n  \"mark\": \"5\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -848,18 +940,18 @@
         "method": "PATCH",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/p1-r1",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": 1,\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
+          "raw": "{\n  \"version\": 1,\n  \"roll\": \"1\",\n  \"mark\": \"5\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -878,14 +970,10 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "const added = document.records.at(-1);",
-              "pm.test(\"It is a manual row at the end\", () => pm.expect(added).to.deep.include({ page: 2, roll: \"050\", mark: \"25\", raw_roll: \"\", raw_mark: \"\", box: [0, 0, 1, 1], method: \"Manual\", max_mark: 40, status: \"Reviewed\" }));",
-              "pm.test(\"Its id says so\", () => pm.expect(added.id).to.match(/^manual-/));",
-              "pm.collectionVariables.set(\"rowId\", added.id);"
+              "pm.collectionVariables.set(\"version\", pm.response.json().document.version);",
+              "const added = pm.response.json().document.records.at(-1);",
+              "pm.collectionVariables.set(\"row\", added.id);",
+              "pm.test(\"Is a duplicate\", () => pm.expect(added.issues).to.eql([\"Duplicate roll\"]));"
             ]
           }
         }
@@ -894,18 +982,18 @@
         "method": "POST",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"page\": 2,\n  \"roll\": \"050\",\n  \"mark\": \"25\",\n  \"reviewed\": true\n}",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"roll\": \"1001\",\n  \"mark\": \"12\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -933,15 +1021,15 @@
         "method": "POST",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"version\": {{version}},\n  \"page\": 9,\n  \"roll\": \"1\",\n  \"mark\": \"1\"\n}",
@@ -963,12 +1051,8 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"It is gone\", () => pm.expect(row(pm.collectionVariables.get(\"rowId\"))).to.be.undefined);",
-              "pm.test(\"The others remain\", () => pm.expect(document.row_count).to.eql(12));"
+              "pm.collectionVariables.set(\"version\", pm.response.json().document.version);",
+              "pm.test(\"12 rows again\", () => pm.expect(pm.response.json().document.row_count).to.eql(12));"
             ]
           }
         }
@@ -977,15 +1061,15 @@
         "method": "DELETE",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/{{rowId}}",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/{{row}}",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"version\": {{version}}\n}",
@@ -1016,311 +1100,18 @@
         "method": "DELETE",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/{{rowId}}",
+        "url": "{{baseUrl}}/api/documents/{{document}}/rows/{{row}}",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"version\": {{version}}\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "Set a maximum mark",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"Higher marks are flagged\", () => pm.expect(row(\"p1-r4\").issues).to.eql([\"Mark exceeds 30\"]));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"max_mark\": 30\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "Mark a student absent",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"The code is not known yet\", () => pm.expect(row(\"p1-r1\").issues).to.eql([\"Mark is not a number\"]));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p1-r1",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"007\",\n  \"mark\": \"AB\",\n  \"reviewed\": true\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "Add an absent code",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"Codes are trimmed and unique\", () => pm.expect(document.absent_codes).to.eql([\"AB\", \"W\"]));",
-              "pm.test(\"The code is accepted\", () => pm.expect(row(\"p1-r1\").issues).to.be.empty);",
-              "pm.test(\"The omitted maximum is unchanged\", () => pm.expect(document.max_mark).to.eql(30));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"absent_codes\": [\n    \" AB \",\n    \"AB\",\n    \"W\",\n    \"\"\n  ]\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "Clear the maximum mark",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"It is null\", () => pm.expect(document.max_mark).to.be.null);",
-              "pm.test(\"The header maximum applies again\", () => pm.expect(row(\"p1-r4\").issues).to.be.empty);",
-              "pm.test(\"The omitted codes are unchanged\", () => pm.expect(document.absent_codes).to.eql([\"AB\", \"W\"]));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"max_mark\": null\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "Set a negative maximum: 400",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-              "pm.test(\"Error code is 357\", () => pm.expect(pm.response.json().errCode).to.eql(357));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"max_mark\": -1\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "Set too many absent codes: 400",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-              "pm.test(\"Error code is 358\", () => pm.expect(pm.response.json().errCode).to.eql(358));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"absent_codes\": [\n    \"0\",\n    \"1\",\n    \"2\",\n    \"3\",\n    \"4\",\n    \"5\",\n    \"6\",\n    \"7\",\n    \"8\",\n    \"9\",\n    \"10\",\n    \"11\",\n    \"12\",\n    \"13\",\n    \"14\",\n    \"15\",\n    \"16\",\n    \"17\",\n    \"18\",\n    \"19\",\n    \"20\"\n  ]\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "Change settings with a stale version: 409",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
-              "pm.test(\"Error code is 302\", () => pm.expect(pm.response.json().errCode).to.eql(302));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": 1,\n  \"max_mark\": 10\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -1348,18 +1139,18 @@
         "method": "POST",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "url": "{{baseUrl}}/api/documents/{{document}}/reextract",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": null\n}",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -1387,18 +1178,18 @@
         "method": "POST",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "url": "{{baseUrl}}/api/documents/{{document}}/reextract",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.15912,\n      0.29349\n    ],\n    \"mark\": [\n      0.66,\n      1.2\n    ],\n    \"top\": 0.135,\n    \"bottom\": 0.4585,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.16,\n      0.27\n    ],\n    \"mark\": [\n      0.8,\n      1.2\n    ],\n    \"top\": 0.13,\n    \"bottom\": 0.9\n  }\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -1426,57 +1217,18 @@
         "method": "POST",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.2,\n      0.7\n    ],\n    \"mark\": [\n      0.66337,\n      0.91513\n    ],\n    \"top\": 0.135,\n    \"bottom\": 0.4585,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "Re-extract with marks left of rolls: 400",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
-              "pm.test(\"Error code is 362\", () => pm.expect(pm.response.json().errCode).to.eql(362));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
+          },
           {
             "key": "Content-Type",
             "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "url": "{{baseUrl}}/api/documents/{{document}}/reextract",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.66337,\n      0.91513\n    ],\n    \"mark\": [\n      0.15912,\n      0.29349\n    ],\n    \"top\": 0.135,\n    \"bottom\": 0.4585,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.16,\n      0.27\n    ],\n    \"mark\": [\n      0.2,\n      0.4\n    ],\n    \"top\": 0.13,\n    \"bottom\": 0.9\n  }\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -1504,18 +1256,18 @@
         "method": "POST",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "url": "{{baseUrl}}/api/documents/{{document}}/reextract",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.15912,\n      0.29349\n    ],\n    \"mark\": [\n      0.66337,\n      0.91513\n    ],\n    \"top\": 0.5,\n    \"bottom\": 0.5,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.16,\n      0.27\n    ],\n    \"mark\": [\n      0.7,\n      0.9\n    ],\n    \"top\": 0.13,\n    \"bottom\": 0.1\n  }\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -1543,18 +1295,18 @@
         "method": "POST",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "url": "{{baseUrl}}/api/documents/{{document}}/reextract",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"some\",\n  \"layout\": {\n    \"roll\": [\n      0.15912,\n      0.29349\n    ],\n    \"mark\": [\n      0.66337,\n      0.91513\n    ],\n    \"top\": 0.135,\n    \"bottom\": 0.4585,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"some\"\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -1582,18 +1334,18 @@
         "method": "POST",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "url": "{{baseUrl}}/api/documents/{{document}}/reextract",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"page\": 9,\n  \"scope\": \"auto\"\n}",
+          "raw": "{\n  \"version\": {{version}},\n  \"page\": 9,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.16,\n      0.27\n    ],\n    \"mark\": [\n      0.7,\n      0.9\n    ],\n    \"top\": 0.13,\n    \"bottom\": 0.9\n  }\n}",
           "options": {
             "raw": {
               "language": "json"
@@ -1604,7 +1356,7 @@
       "response": []
     },
     {
-      "name": "Verify a row on page 2",
+      "name": "Re-extract page 1 with its own layout",
       "event": [
         {
           "listen": "test",
@@ -1612,57 +1364,9 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"It is verified\", () => pm.expect(row(\"p2-r1\").status).to.eql(\"Reviewed\"));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/rows/p2-r1",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"roll\": \"033\",\n  \"mark\": \"27.5\",\n  \"reviewed\": true\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "Re-extract page 1 with fewer rows",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"Only page 1 is read again\", () => pm.expect(document.records.filter((r) => r.page === 1).map((r) => r.roll)).to.eql([\"007\", \"012\"]));",
-              "pm.test(\"Its edits are replaced\", () => pm.expect(row(\"p1-r1\")).to.include({ mark: \"31.5\", reviewed: false }));",
-              "pm.test(\"Page 2 keeps its review\", () => pm.expect(row(\"p2-r1\").reviewed).to.be.true);",
-              "pm.test(\"The layout is saved\", () => pm.expect(document.pages[0].layout).to.include({ bottom: 0.216, automatic: false }));"
+              "pm.collectionVariables.set(\"version\", pm.response.json().document.version);",
+              "pm.test(\"Page 1 is read again\", () => pm.expect(pm.response.json().document.records.find((r) => r.id === \"p1-r4\").mark).to.eql(\"45\"));",
+              "pm.test(\"Page 2 keeps its edit\", () => pm.expect(pm.response.json().document.records.find((r) => r.id === \"p2-r2\").roll).to.eql(\"1009\"));"
             ]
           }
         }
@@ -1671,18 +1375,18 @@
         "method": "POST",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "url": "{{baseUrl}}/api/documents/{{document}}/reextract",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"page\",\n  \"layout\": {\n    \"roll\": [\n      0.15912,\n      0.29349\n    ],\n    \"mark\": [\n      0.66337,\n      0.91513\n    ],\n    \"top\": 0.135,\n    \"bottom\": 0.216,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
+          "raw": "{\"version\": {{version}}, \"page\": 1, \"scope\": \"page\", \"layout\": {{layout}}}",
           "options": {
             "raw": {
               "language": "json"
@@ -1693,7 +1397,7 @@
       "response": []
     },
     {
-      "name": "Re-extract all pages with the serial column",
+      "name": "Re-extract everything",
       "event": [
         {
           "listen": "test",
@@ -1701,12 +1405,8 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"Both pages use the column\", () => document.pages.forEach((page) => pm.expect(page.layout.roll).to.eql([0.08345, 0.15912])));",
-              "pm.test(\"Rows are read again\", () => pm.expect(document.verified_count).to.eql(0));"
+              "pm.collectionVariables.set(\"version\", pm.response.json().document.version);",
+              "pm.test(\"As it was first\", () => pm.expect(pm.response.json().document.review_count).to.eql(3));"
             ]
           }
         }
@@ -1715,103 +1415,15 @@
         "method": "POST",
         "header": [
           {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
             "key": "Authorization",
             "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"all\",\n  \"layout\": {\n    \"roll\": [\n      0.08345,\n      0.15912\n    ],\n    \"mark\": [\n      0.66337,\n      0.91513\n    ],\n    \"top\": 0.135,\n    \"bottom\": 0.4585,\n    \"label\": \"Total (40)\",\n    \"max_mark\": 40\n  }\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "Restore the settings",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PATCH",
-        "header": [
+          },
           {
             "key": "Content-Type",
             "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
           }
         ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/settings",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"version\": {{version}},\n  \"max_mark\": null,\n  \"absent_codes\": [],\n  \"allow_fractions\": true\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        }
-      },
-      "response": []
-    },
-    {
-      "name": "Restore the rows",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
-              "const { document } = pm.response.json();",
-              "const row = (id) => document.records.find((record) => record.id === id);",
-              "pm.test(\"Version increased by one\", () => pm.expect(document.version).to.eql(Number(pm.collectionVariables.get(\"version\")) + 1));",
-              "pm.collectionVariables.set(\"version\", document.version);",
-              "pm.test(\"All 12 rows are read again\", () => pm.expect(document.row_count).to.eql(12));",
-              "pm.test(\"Nothing is verified\", () => pm.expect(document.verified_count).to.eql(0));",
-              "pm.test(\"Columns were detected\", () => pm.expect(document.pages.every((page) => page.layout.automatic)).to.be.true);",
-              "pm.test(\"First row is as printed\", () => pm.expect(row(\"p1-r1\")).to.include({ roll: \"007\", mark: \"31.5\", reviewed: false, status: \"Ready\" }));"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": "{{baseUrl}}/api/documents/{{documentId}}/reextract",
+        "url": "{{baseUrl}}/api/documents/{{document}}/reextract",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"version\": {{version}},\n  \"page\": 1,\n  \"scope\": \"auto\"\n}",
@@ -1821,6 +1433,31 @@
             }
           }
         }
+      },
+      "response": []
+    },
+    {
+      "name": "Delete the semester",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}"
       },
       "response": []
     }

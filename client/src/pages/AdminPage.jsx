@@ -21,7 +21,7 @@ export default function AdminPage() {
       <PageHeading
         eyebrow="ADMINISTRATION"
         title="Users"
-        description="Everyone with an account, and how many documents they have."
+        description="Everyone with an account, and how many marksheets they uploaded."
       />
       {error && (
         <p className="form-error" role="alert">
@@ -37,7 +37,7 @@ export default function AdminPage() {
                 <th>Name</th>
                 <th>Email</th>
                 <th>Role</th>
-                <th>Documents</th>
+                <th>Marksheets</th>
                 <th>Joined</th>
               </tr>
             </thead>

@@ -1,12 +1,12 @@
 # Result Desk (Mark Extractor)
 
-Upload a printed marksheet as a PDF or image, check the extracted rolls and marks against the original, and export them to Excel or CSV.
+Prepare the results of a semester from its marksheets. Upload the tutorial, examiner, lab and viva sheets of every course as Excel, CSV, PDF, scan or photo, check the marks beside the original, and download one Excel workbook with the result sheet of each course and the CGPA.
 
 | Folder | What it is |
 | :-- | :-- |
 | `client/` | React + Vite, served by nginx |
 | `server/` | Hono + TypeScript REST API (MVC) with PostgreSQL |
-| `extractor/` | Internal Python service that reads PDFs and images, see [its README](extractor/README.md) |
+| `extractor/` | Internal Python service that reads spreadsheets, PDFs and images, see [its README](extractor/README.md) |
 
 ```
 Browser -> Caddy -> client (static files)
@@ -43,14 +43,35 @@ docker compose up -d --build
 
 The first build downloads the dependencies, so it needs internet and takes a few minutes. After that, the app also runs offline.
 
-**4. Open <http://localhost>**, choose to create an account, and upload a marksheet. Two samples with invented students are included:
+**4. Open <http://localhost>**, create an account, and follow the steps below.
 
-- [`server/tests/fixtures/sample-marksheet.pdf`](server/tests/fixtures/sample-marksheet.pdf), a printed PDF
-- [`server/tests/fixtures/sample-scan.png`](server/tests/fixtures/sample-scan.png), a scan that is read with OCR
+## Prepare a semester
 
-Check the rows beside the original, then choose **Export** to build the spreadsheet and download it as Excel or CSV.
+1. **New semester.** Enter the batch, year, semester and exam year, and upload the student list (class roll, exam roll, name). The dialog has a template.
+2. **Add the courses** with code, name, credit and type.
+3. **Upload the marksheets** straight from the semester page, or on the page of each course. Every one has a template with your students already filled in. Use it in Excel, or print it and fill it in by hand.
 
-The button at the top switches between the light and dark theme, and `Ctrl K` finds a document by name.
+   | Type | Marksheets |
+   | :-- | :-- |
+   | Theory | Tutorial (40), 1st and 2nd examiner (60), 3rd examiner (60) only when needed |
+   | Lab | Tutorial (60), final (40) |
+   | Viva | One sheet (100) |
+
+   Your own format works too. The sheet needs one column with exam rolls or class rolls, and the total to the right of it. Other columns are ignored.
+4. **Check the rows** that need a look. `R` or `Enter` confirms a row and goes to the next one. Double-click a value to correct it in place, here or in the result sheet of the course.
+5. **Results & CGPA** lists what is still open. When nothing is left, download the workbook.
+
+How marks are calculated:
+
+- **3rd examiner:** needed when the first two differ by more than 12 of the 60 marks (20%). The final mark is then the average of the 3rd and the closer of the other two; if both are equally close, the greater one. Otherwise it is the average of the first two.
+- **Blank marks and `AB`** count as 0, and the course page lists the blank ones. Only a missing 3rd mark that is needed blocks the result.
+- **CGPA** is weighted by credit, with two decimals. Totals are not rounded up: 79.5 gives 3.75.
+
+**Handwritten marks** are read on your own computer and nothing is sent to a cloud service. The program can misread them, so every scanned row has to be confirmed. Rolls should be printed.
+
+To try it without your own files, use the invented students in [`server/tests/fixtures`](server/tests/fixtures): `students.csv` for the semester, then `sample-scan.png` as the tutorial and `examiner1.csv`, `examiner2.csv` and `examiner3.csv` for a theory course.
+
+The button at the top switches between the light and dark theme, and `Ctrl K` finds a semester or course. The sidebar shows all semesters with their courses as a file tree.
 
 The [five-minute lab demo](docs/DEMO.md) walks through every feature. The [handbook](docs/handbook/README.md) explains how everything works, with a question bank.
 
@@ -59,9 +80,13 @@ The [five-minute lab demo](docs/DEMO.md) walks through every feature. The [handb
 ```bash
 docker compose stop      # pause, keeps everything
 docker compose start     # continue
-docker compose down      # remove the containers, keeps accounts and documents
-docker compose down -v   # also delete all accounts and documents
+docker compose down      # remove the containers, keeps accounts and semesters
+docker compose down -v   # also delete all accounts and semesters
 ```
+
+### Update from the version without semesters
+
+The earlier version kept single documents without a semester. They cannot be assigned to a course, so **they are deleted when the new version starts for the first time**. Accounts stay. Download anything you still need before updating.
 
 ### If something goes wrong
 
@@ -86,7 +111,7 @@ docker compose up -d --build db extractor
 
 cd server
 pnpm install
-pnpm seed      # demo accounts and two sample documents
+pnpm seed      # demo accounts and a sample semester, needs the extractor
 pnpm dev       # http://localhost:5000
 ```
 
@@ -98,22 +123,26 @@ pnpm install
 pnpm dev       # open http://localhost:5173, which proxies /api to the server
 ```
 
-`pnpm seed` can be run again at any time to reset the sample documents. It creates:
+`pnpm seed` can be run again at any time to reset the sample semester. It deletes every other semester of the demo user. It creates:
 
 | Account | Email | Password |
 | :-- | :-- | :-- |
-| User, with two documents | `demo@example.com` | `demo12345` |
+| User, with one semester | `demo@example.com` | `demo12345` |
 | Admin | `admin@example.com` | `admin12345` |
 
-The sample documents are only visible when the server runs with `pnpm dev`, because their files are stored in `server/uploads/`.
+In the sample semester, CSE-303 has rows to check and two students who need a 3rd examiner. Page images are only visible when the server runs with `pnpm dev`, because the files are stored in `server/uploads/`.
 
 ## Configuration
 
 Every setting is listed in [`.env.example`](.env.example) and read in one place, [`server/src/config/env.ts`](server/src/config/env.ts). In production the server refuses to start without `POSTGRES_PASSWORD` and `JWT_SECRET`.
 
-## API tests
+## Tests
 
-With the seeded development server running with `RATE_LIMIT_ENABLED=false pnpm dev`:
+```bash
+cd server && pnpm test     # rules for marks, CGPA and open points
+```
+
+API tests, with the seeded development server running with `RATE_LIMIT_ENABLED=false pnpm dev`:
 
 ```bash
 ./.github/scripts/run-api-tests.sh        # all collections
@@ -126,7 +155,7 @@ API documentation is in [`server/docs/`](server/docs/). The extractor has its ow
 
 ## Branches and deployment
 
-Pull requests go into `dev`. CI builds the images, lints the client, and runs the extractor tests and every Postman collection. Pushing to `main` or `release` deploys to the VM, where Caddy obtains HTTPS certificates for the domains in `SITE_ADDRESS`.
+Pull requests go into `dev`. CI builds the images, lints the client, and runs the server unit tests, the extractor tests and every Postman collection. Pushing to `main` or `release` deploys to the VM, where Caddy obtains HTTPS certificates for the domains in `SITE_ADDRESS`.
 
 | Service | Address |
 | :-- | :-- |

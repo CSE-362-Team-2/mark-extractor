@@ -1,11 +1,9 @@
 import type {
-  ExportColumn,
-  ExportOverrides,
   Layout,
   MarkRecord,
   PageData,
-  RecordStatus,
 } from "./documentType.js";
+import type { Student } from "./semesterType.js";
 
 // Lines of the NDJSON stream returned by POST /extract
 export type ExtractEvent =
@@ -24,7 +22,8 @@ export type PageImage = { number: number; data: Uint8Array };
 export type ValidationSettings = {
   max_mark: number | null;
   absent_codes: string[];
-  allow_fractions: boolean;
+  // The exam rolls and the class rolls of the semester.
+  rosters: string[][];
 };
 
 export type ReextractPayload = ValidationSettings & {
@@ -44,31 +43,4 @@ export type ReextractResult = {
 
 export type ValidatePayload = ValidationSettings & { records: MarkRecord[] };
 
-export type DiscoverPayload = {
-  pages: PageData[];
-  records: MarkRecord[];
-  export_columns: ExportColumn[] | null;
-};
-
-export type TablePayload = {
-  pages: PageData[];
-  records: MarkRecord[];
-  columns: ExportColumn[] | null;
-  overrides: ExportOverrides;
-};
-
-export type TableRow = {
-  id: string;
-  page: number;
-  values: Record<string, string>;
-  original: Record<string, string>;
-  method: string;
-  status: RecordStatus;
-  issues: string[];
-};
-
-export type TableResult = {
-  columns: ExportColumn[];
-  rows: TableRow[];
-  row_count: number;
-};
+export type StudentList = { students: Student[]; warnings: string[] };

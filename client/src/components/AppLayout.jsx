@@ -3,12 +3,12 @@ import { AnimatePresence, motion } from "motion/react";
 import { Link, NavLink, Outlet, useLocation, useMatches } from "react-router";
 import { useAuth } from "../context/auth.js";
 import { useTheme } from "../context/theme.js";
-import DocumentsProvider from "../context/DocumentsProvider.jsx";
+import SemestersProvider from "../context/SemestersProvider.jsx";
 import Brand from "./Brand.jsx";
 import CommandPalette from "./CommandPalette.jsx";
 import HelpDialog from "./HelpDialog.jsx";
 import Icon from "./Icon.jsx";
-import RecentDocuments from "./RecentDocuments.jsx";
+import SemesterTree from "./SemesterTree.jsx";
 
 const initials = (name) =>
   name
@@ -40,7 +40,7 @@ export default function AppLayout() {
   }, []);
 
   return (
-    <DocumentsProvider>
+    <SemestersProvider>
       <aside className="sidebar">
         <Brand />
         <div className="workspace-tag">YOUR WORKSPACE</div>
@@ -50,7 +50,7 @@ export default function AppLayout() {
               <>
                 {isActive && <motion.span className="nav-active-glow" layoutId="nav-active" />}
                 <Icon name="folder" />
-                <span>Documents</span>
+                <span>Semesters</span>
               </>
             )}
           </NavLink>
@@ -66,7 +66,7 @@ export default function AppLayout() {
             </NavLink>
           )}
         </nav>
-        <RecentDocuments />
+        <SemesterTree />
         <div className="sidebar-bottom">
           <button className="help-link" onClick={() => setHelpOpen(true)}>
             <Icon name="help" />
@@ -137,6 +137,6 @@ export default function AppLayout() {
 
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-    </DocumentsProvider>
+    </SemestersProvider>
   );
 }

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { HttpError } from "./httpError.js";
 
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 export const TOO_LARGE = {
@@ -34,6 +35,16 @@ const FILE_TYPES: Record<string, FileType> = {
     // Readers accept a header anywhere in the first 1024 bytes.
     matches: (data) => data.subarray(0, 1024).includes("%PDF-"),
   },
+  // An .xlsx file is a ZIP archive.
+  ".xlsx": {
+    mime_type:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    matches: startsWith("PK\x03\x04"),
+  },
+  ".csv": {
+    mime_type: "text/csv",
+    matches: (data) => !data.includes(0),
+  },
   ".png": {
     mime_type: "image/png",
     matches: startsWith("\x89PNG\r\n\x1a\n"),
@@ -51,8 +62,37 @@ const FILE_TYPES: Record<string, FileType> = {
   },
 };
 
-export const fileTypeOf = (filename: string): FileType | null =>
-  FILE_TYPES[path.extname(filename).toLowerCase()] ?? null;
+// Throws HttpError when the file cannot be used.
+export const readUpload = async (
+  file: unknown,
+  extensions = Object.keys(FILE_TYPES),
+): Promise<{ filename: string; mime_type: string; data: Buffer }> => {
+  if (!(file instanceof File)) {
+    throw new HttpError(400, 303, "Choose a file to upload");
+  }
+  const filename = sanitizeFilename(file.name);
+  const type = FILE_TYPES[path.extname(filename).toLowerCase()];
+  if (!type || !extensions.includes(path.extname(filename).toLowerCase())) {
+    throw new HttpError(
+      415,
+      304,
+      `Choose one of these file types: ${extensions.join(", ")}`,
+    );
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new HttpError(413, TOO_LARGE.errCode, TOO_LARGE.errMsg);
+  }
+  if (file.size === 0) throw new HttpError(400, 305, "The file is empty");
+  const data = Buffer.from(await file.arrayBuffer());
+  if (!type.matches(data)) {
+    throw new HttpError(
+      415,
+      307,
+      "The content of this file does not match its extension",
+    );
+  }
+  return { filename, mime_type: type.mime_type, data };
+};
 
 // Keeps letters of every script, so names stay readable.
 export const sanitizeFilename = (filename: string): string => {

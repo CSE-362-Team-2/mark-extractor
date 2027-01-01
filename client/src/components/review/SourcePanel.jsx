@@ -62,7 +62,7 @@ export default function SourcePanel({
           <span>
             <Icon name="file" />
           </span>
-          <h2>Source document</h2>
+          <h2>Marksheet</h2>
         </div>
         <div className="page-navigation">
           <button

@@ -422,53 +422,6 @@ main {
   text-decoration: underline;
 }
 
-.menu-container {
-  position: relative;
-}
-
-.dropdown {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  width: 225px;
-  background: white;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 5px;
-  box-shadow: 0 8px 35px #18352216;
-  z-index: 30;
-}
-
-.dropdown button,
-.dropdown a {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  text-decoration: none;
-  text-align: left;
-  padding: 11px 10px;
-  font-size: 11px;
-  border-radius: 5px;
-}
-
-.dropdown button:hover,
-.dropdown a:hover {
-  background: #f3f5ef;
-}
-
-.dropdown svg {
-  width: 15px;
-  height: 15px;
-  color: #8d9a84;
-}
-
-.dropdown hr {
-  border: 0;
-  border-top: 1px solid var(--line);
-  margin: 4px;
-}
-
 .danger-text {
   color: var(--red)!important;
 }
@@ -522,12 +475,6 @@ dialog h2 {
   line-height: 1.8;
   margin: 0 0 22px;
   overflow-wrap: anywhere;
-}
-
-.dialog-close-form {
-  position: absolute;
-  top: 12px;
-  right: 12px;
 }
 
 .dialog-close {

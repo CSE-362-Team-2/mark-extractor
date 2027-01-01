@@ -11,11 +11,17 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from .models import Document, Layout, MarkCandidate, Page, Record, Word
+from .models import Cancelled, Document, Layout, MarkCandidate, Page, Record, Word
 
 DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 LOW_CONFIDENCE = 0.7
-RETRY_ISSUES = ("Mark exceeds", "Mark is not a number", "Roll must contain digits only")
+# A column heading such as "Roll", "Exam Roll" or "ExamRoll", but not "Enrolled".
+ROLL_HEADER = re.compile(r"roll(?!ed|ment|ing)", re.I)
+# Letters that the OCR model returns for handwritten digits.
+LOOKALIKES = str.maketrans({"O": "0", "o": "0", "Q": "0", "D": "0", "C": "0", "I": "1", "i": "1", "l": "1", "|": "1",
+                            "/": "1", "(": "1", "!": "1", "Z": "2", "z": "2", "S": "5", "s": "5", "G": "6",
+                            "b": "6", "B": "8", "q": "9", "g": "9", ",": ".", "·": "."})
+RETRY_ISSUES = ("Roll must contain digits only", "Roll is not in the student list", "Missing roll")
 
 
 def normalize(text: str) -> str:
@@ -80,10 +86,10 @@ def group_lines(words: list[Word]) -> list[list[Word]]:
 
 
 HEADER_WEIGHTS = (
-    ("total", 5.0), ("marks", 4.0), ("mark", 3.0), ("score", 4.0), ("obtained", 4.0),
+    ("total", 5.0), ("tutorial", 2.0), ("final", 2.0), ("marks", 4.0), ("mark", 3.0), ("score", 4.0), ("obtained", 4.0),
     ("project", 3.0), ("exam", 1.0), ("average", 1.0), ("avg", 1.0),
-    ("grade", -6.0), ("letter", -4.0), ("roll", -5.0), ("serial", -5.0),
-    ("name", -3.0), ("attendance", -1.0),
+    ("grade", -6.0), ("letter", -4.0), ("roll", -15.0), ("serial", -5.0),
+    ("name", -3.0), ("attendance", -3.0), ("difference", -6.0),
 )
 
 
@@ -143,14 +149,53 @@ def _candidate_columns(page: Page, xs: list[float], roll: tuple[float, float],
     return sorted(candidates, key=lambda candidate: candidate.score, reverse=True)[:6]
 
 
+def _roster_column(page: Page, xs: list[float], roster: list[str]) -> tuple[float, float] | None:
+    """The column that holds rolls of this list, whatever its heading says."""
+    wanted = set(roster)
+    found = [w for w in page.words if normalize(w.text) in wanted]
+    best, count = None, 0
+    for left, right in zip(xs, xs[1:]):
+        inside = len({normalize(w.text) for w in found if left <= w.cx < right})
+        if inside > count:
+            best, count = (left, right), inside
+    return best if count >= min(3, len(wanted)) else None
+
+
+def _roll_header(page: Page, column: tuple[float, float] | None) -> Word | None:
+    headers = [w for w in page.words if ROLL_HEADER.search(w.text)
+               and (column is None or column[0] <= w.cx <= column[1])]
+    if not headers:
+        return None
+
+    def rank(word: Word):
+        # "Exam Roll" can be one word, two words side by side, or two lines.
+        near = " ".join(w.text for w in page.words if abs(w.cy - word.cy) < .03
+                        and (abs(w.cx - word.cx) < .02 or 0 <= word.box[0] - w.box[2] < .012))
+        text = f"{near} {word.text}".lower()
+        return "exam" not in text, "class" in text, word.cx, word.cy
+
+    return min(headers, key=rank)
+
+
 def detect_layout(page: Page, previous: Layout | None = None,
-                  grid: tuple[list[float], list[float]] | None = None) -> Layout:
+                  grid: tuple[list[float], list[float]] | None = None,
+                  rosters: list[list[str]] | None = None) -> Layout:
     xs, ys = grid if grid is not None else detect_grid(page)
-    headers = [w for w in page.words if re.search(r"\broll\b", w.text, re.I)]
-    header = min(headers, key=lambda w: (w.cx, w.cy)) if headers else None
+    exam_rolls, class_rolls = [*(rosters or []), [], []][:2]
+    column = _roster_column(page, xs, exam_rolls)
+    header = _roll_header(page, column)
+    if column is None and header is None:
+        column = _roster_column(page, xs, class_rolls)
     if header:
-        roll = _column(header.cx, xs, max(0.035, (header.box[2] - header.box[0]) / 2 + 0.01))
+        roll = column or _column(header.cx, xs, max(0.035, (header.box[2] - header.box[0]) / 2 + 0.01))
         header_y = header.cy
+    elif column:
+        roll = column
+        known = {*exam_rolls, *class_rolls}
+        first = min(w.cy for w in page.words if normalize(w.text) in known and roll[0] <= w.cx < roll[1])
+        # The heading is the ruled row above the first student, if there is one.
+        above = [y for y in ys if y < first]
+        header_y = (above[-1] + above[-2]) / 2 if len(above) >= 2 and not previous else None
     elif previous:
         roll = previous.roll
         header_y = None
@@ -172,18 +217,24 @@ def detect_layout(page: Page, previous: Layout | None = None,
     if header_y is not None:
         above = [y for y in ys if y < header_y]
         below = [y for y in ys if y > header_y + 0.003]
-        header_top = max(above) if above else header.box[1] - 0.02
-        header_bottom = min(below) if below else header.box[3] + 0.004
-        top = min(below) if below else header.box[3] + 0.004
+        header_top = max(above) if above else header_y - 0.03
+        header_bottom = min(below) if below else (header.box[3] if header else header_y) + 0.004
+        top = header_bottom
     else:
         header_top = max(0.0, top - .08)
         header_bottom = top
     candidates = _candidate_columns(page, xs, roll, top, bottom, header_top, header_bottom, previous)
+    # The marks must be to the right of the rolls.
+    candidates = [c for c in candidates if c.left >= roll[1] - .001]
     if candidates:
         chosen = candidates[0]
+        if header_y is None and previous:
+            # A page without headings continues the column of the page before.
+            centre = sum(previous.mark) / 2
+            chosen = next((c for c in candidates if c.left <= centre <= c.right), chosen)
         mark = chosen.left, chosen.right
         label, maximum = chosen.label, chosen.max_mark
-        if header is None and previous and (not chosen.label or chosen.label.startswith("Column ")
+        if header_y is None and previous and (not chosen.label or chosen.label.startswith("Column ")
                                             or chosen.label in {"Marks", "Rightmost marks"}):
             label, maximum = previous.label, previous.max_mark
     elif previous:
@@ -248,56 +299,46 @@ def extract_page(page: Page) -> list[Record]:
     return records
 
 
-def _fraction(text: str):
-    match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)\s*/\s*([0-9]+(?:\.[0-9]+)?)", normalize(text))
-    if not match:
-        return None
-    return Decimal(match[1]), Decimal(match[2])
-
-
 def _absent(document: Document, text: str) -> bool:
     wanted = normalize(text).casefold()
     return bool(wanted) and wanted in {normalize(code).casefold() for code in document.absent_codes}
 
 
 def _readable_mark(document: Document, text: str) -> bool:
-    return bool(text) and (number(text) is not None or _absent(document, text)
-                           or (document.allow_fractions and _fraction(text) is not None))
+    value = number(text)
+    return _absent(document, text) or (value is not None and value >= 0)
+
+
+def _maximum(document: Document, row: Record) -> float | None:
+    return document.max_mark if document.max_mark is not None else row.max_mark
+
+
+def _roster(document: Document) -> set[str]:
+    """A sheet lists either exam rolls or class rolls: use the list that fits best."""
+    rolls = {row.roll for row in document.records}
+    return max((set(roster) for roster in document.rosters), key=lambda r: len(rolls & r), default=set())
 
 
 def validate(document: Document) -> None:
     counts = Counter(row.roll for row in document.records if valid_roll(row.roll))
+    roster = _roster(document)
     for row in document.records:
         row.issues = []
         if not valid_roll(row.roll):
             row.issues.append("Missing roll" if not row.roll else "Roll must contain digits only")
         elif counts[row.roll] > 1:
             row.issues.append("Duplicate roll")
-        raw_mark = normalize(row.mark)
-        value = number(raw_mark)
-        fraction = _fraction(raw_mark) if document.allow_fractions else None
-        if not raw_mark:
-            row.issues.append("Missing mark")
-        elif _absent(document, raw_mark):
-            pass
-        elif re.fullmatch(r"[-–—]+", raw_mark):
-            row.issues.append("Missing mark")
-        elif value is None and fraction is None:
-            row.issues.append("Mark is not a number")
-        elif fraction is not None:
-            numerator, denominator = fraction
-            maximum = document.max_mark if document.max_mark is not None else row.max_mark
-            if denominator <= 0:
-                row.issues.append("Fraction denominator must be positive")
-            elif numerator > denominator:
-                row.issues.append("Fraction exceeds its total")
-            if maximum is not None and (numerator > Decimal(str(maximum)) or denominator > Decimal(str(maximum))):
-                row.issues.append(f"Mark exceeds {maximum:g}")
-        elif value < 0:
-            row.issues.append("Negative mark")
-        else:
-            maximum = document.max_mark if document.max_mark is not None else row.max_mark
-            if maximum is not None and value > Decimal(str(maximum)):
+        elif roster and row.roll not in roster:
+            row.issues.append("Roll is not in the student list")
+        mark = normalize(row.mark)
+        value, maximum = number(mark), _maximum(document, row)
+        # A blank mark is allowed: it counts as 0 in the results.
+        if mark and not re.fullmatch(r"[-–—]+", mark) and not _absent(document, mark):
+            if value is None:
+                row.issues.append("Mark is not a number")
+            elif value < 0:
+                row.issues.append("Negative mark")
+            elif maximum is not None and value > Decimal(str(maximum)):
                 row.issues.append(f"Mark exceeds {maximum:g}")
         if row.method == "Local OCR" and not row.reviewed:
             row.issues.append("Verify OCR reading")
@@ -316,61 +357,178 @@ def _crop_cell(image, x0: float, x1: float, y0: float, y1: float):
                        resample=Image.Resampling.LANCZOS)
 
 
-def refine_low_confidence(document: Document, ocr=None, *, threshold: float = LOW_CONFIDENCE,
-                          budget: int = 60, cancel: Event | None = None) -> int:
+def _drop_denominator(ink: np.ndarray) -> None:
+    """Keep only the 85 of a mark written as 85 over 100, or it could be read as 100."""
+    ys, xs = np.nonzero(ink)
+    if not len(ys):
+        return
+    top, left = ys.min(), xs.min()
+    height, width = np.ptp(ys) + 1, np.ptp(xs) + 1
+    thick = cv2.dilate(ink, np.ones((3, 1), np.uint8))
+    steps = np.arange(width)
+    # Digits often touch the line, so look for a straight stroke through the middle.
+    best, line = 0.0, None
+    for slope in np.linspace(-.3, .3, 25):
+        for middle in range(int(top + height * .35), int(top + height * .65) + 1):
+            path = np.rint(middle + slope * (steps - width / 2)).astype(int)
+            if path.min() < 0 or path.max() >= len(ink):
+                continue
+            filled = float(thick[path, left + steps].mean())
+            if filled > best:
+                best, line = filled, path
+    if line is None or best < .9:
+        return
+    stroke = max(2, height // 20)
+    rows = np.arange(len(ink))[:, None]
+    above, below = rows < line - stroke, rows > line + stroke
+    area = ink[:, left:left + width]
+    # The line is longer than the numbers, and the lower one has several digits.
+    # Without these checks, the strokes of an ordinary 22 or 44 could match.
+    digits = area & (abs(rows - line) > height * .12)  # the ends of a line may bend
+    end = max(2, width // 20)
+    if digits[:, :end].any() or digits[:, -end:].any() or not (area & above).any():
+        return
+    if (area & below).any(axis=0).mean() < .35:
+        return  # only the stems of a 44
+    _, _, stats, _ = cv2.connectedComponentsWithStats(area & below.astype(np.uint8), connectivity=8)
+    if sum(h > height * .2 for h in stats[1:, cv2.CC_STAT_HEIGHT]) < 2:
+        return
+    area[~above] = 0
+
+
+def _ink(page: Page, x0: float, x1: float, y0: float, y1: float) -> Image.Image | None:
+    """The writing inside a cell, without its borders. None when the cell is empty."""
+    width, height = page.image.size
+    left, right, top, bottom = int(x0 * width), int(x1 * width), int(y0 * height), int(y1 * height)
+    if right - left < 12 or bottom - top < 12:
+        return None
+    crop = page.image.crop((left, top, right, bottom))
+    gray = cv2.cvtColor(np.asarray(crop), cv2.COLOR_RGB2GRAY)
+    paper = float(np.percentile(gray, 80))
+    dark = (gray < paper - 45).astype(np.uint8)
+    rows, columns = dark.shape
+    edge = max(3, rows // 10)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(dark, connectivity=8)
+    keep = np.zeros_like(dark)
+    for index in range(1, count):
+        x, y, w, h, area = stats[index]
+        # Ruled lines are long, thin and close to the edge of the cell.
+        flat = w > columns * .6 and h <= edge
+        upright = h > rows * .8 and w <= edge * 2 and (x <= 2 or x + w >= columns - 2)
+        outside = y + h <= edge or y >= rows - edge or x + w <= edge or x >= columns - edge
+        if area < 6 or flat or upright or outside:
+            continue
+        # A digit that touches a border forms one shape with it: cut the border off.
+        part = labels == index
+        if w > columns * .9 or h > rows * .97:
+            part[:edge], part[rows - edge:] = False, False
+            part[:, :edge], part[:, columns - edge:] = False, False
+        keep[part] = 1
+    _drop_denominator(keep)
+    if np.count_nonzero(keep) < max(12, rows * columns * .002):
+        return None
+    ys, xs = np.nonzero(keep)
+    if ys.max() - ys.min() < rows * .12:
+        return None  # a dash or a speck
+    clean = np.asarray(crop).copy()
+    near = cv2.dilate(keep, np.ones((5, 5), np.uint8)).astype(bool)
+    clean[~near] = np.median(np.asarray(crop)[gray >= paper], axis=0)
+    pad = 8
+    box = (max(0, xs.min() - pad), max(0, ys.min() - pad),
+           min(columns, xs.max() + pad), min(rows, ys.max() + pad))
+    return Image.fromarray(clean).crop(box)
+
+
+def _as_mark(document: Document, text: str) -> str:
+    text = re.sub(r"\s+", "", normalize(text))
+    if _absent(document, text):
+        return text
+    # A mark is never negative: a dash is a stroke of the pen or a border.
+    return re.sub(r"[-–—'`_]", "", text.translate(LOOKALIKES)).strip(".")
+
+
+def read_marks(document: Document, records: list[Record], ocr=None, *, cancel: Event | None = None) -> None:
+    """Read every marks cell again by itself. This is what makes handwriting work.
+
+    PDFs with text are included when a marks cell has writing but no text, such
+    as a form that was filled in by hand.
+    """
+    for row in records:
+        if cancel is not None and cancel.is_set():
+            raise Cancelled()
+        page = document.pages[row.page - 1]
+        if page.layout is None or row.reviewed or page.method not in {"Local OCR", "PDF text"} \
+                or (page.method == "PDF text" and row.mark):
+            continue
+        ink = _ink(page, *page.layout.mark, row.box[1], row.box[3])
+        if ink is None:
+            continue
+        if ocr is None:
+            from .ocr import LocalOCR
+            ocr = LocalOCR()
+        text, score = ocr.read_cell(ink)
+        mark, before = _as_mark(document, text), _as_mark(document, row.mark)
+        maximum = _maximum(document, row)
+
+        def usable(value: str) -> bool:
+            figure = number(value)
+            return _readable_mark(document, value) and (figure is None or maximum is None
+                                                        or figure <= Decimal(str(maximum)))
+
+        if page.method == "PDF text":
+            row.method, row.confidence = "Local OCR", 1.0
+        if not row.raw_mark:
+            row.raw_mark = text
+        if usable(mark):
+            # Two different readings of the same cell: at least one is wrong.
+            agreed = not usable(before) or before == mark
+            row.mark = mark
+            row.confidence = score if agreed else min(score, .5)
+        else:
+            row.mark = before if usable(before) else row.mark or mark
+            row.confidence = min(row.confidence, .5)
+
+
+def refine_rolls(document: Document, ocr=None, *, threshold: float = LOW_CONFIDENCE,
+                 budget: int = 60, cancel: Event | None = None) -> int:
+    """Read unclear printed rolls once more, enlarged."""
     rows = [row for row in document.records if row.method == "Local OCR" and not row.reviewed
             and (row.confidence < threshold or any(issue.startswith(RETRY_ISSUES) for issue in row.issues))]
-    if not rows:
-        return 0
-    if ocr is None:
+    if rows and ocr is None:
         from .ocr import LocalOCR
         ocr = LocalOCR()
+    roster = _roster(document)
     changed = 0
-    for row in rows:
-        if budget <= 0 or (cancel is not None and cancel.is_set()):
-            break
+    for row in rows[:budget]:
+        if cancel is not None and cancel.is_set():
+            raise Cancelled()
         page = document.pages[row.page - 1]
-        layout = page.layout
-        if layout is None:
+        if page.layout is None or (valid_roll(row.roll) and row.roll in roster):
             continue
-        for field, bounds in (("roll", layout.roll), ("mark", layout.mark)):
-            if budget <= 0:
-                break
-            crop = _crop_cell(page.image, bounds[0], bounds[1], row.box[1], row.box[3])
-            if crop is None:
-                continue
-            budget -= 1
-            try:
-                words = ocr.recognize(crop)
-            except Exception:
-                continue
-            if not words:
-                continue
-            text = "".join(word.text for word in sorted(words, key=lambda word: (word.cy, word.cx))).strip()
-            score = sum(word.confidence for word in words) / len(words)
-            current = getattr(row, field)
-            valid = valid_roll(text) if field == "roll" else _readable_mark(document, text)
-            current_valid = valid_roll(current) if field == "roll" else _readable_mark(document, current)
-            if not text or not valid or text == current:
-                continue
-            if current_valid and not any(issue.startswith(RETRY_ISSUES) for issue in row.issues) \
-                    and score < row.confidence + .08:
-                continue
-            setattr(row, field, normalize(text))
-            row.confidence = max(row.confidence, score) if current_valid else score
-            changed += 1
+        crop = _crop_cell(page.image, *page.layout.roll, row.box[1], row.box[3])
+        if crop is None:
+            continue
+        words = ocr.recognize(crop)
+        text = normalize("".join(word.text for word in sorted(words, key=lambda word: (word.cy, word.cx))))
+        # Only a better reading replaces the first one.
+        if text == row.roll or not valid_roll(text) or (roster and text not in roster) \
+                or (not roster and valid_roll(row.roll)):
+            continue
+        row.roll = text
+        changed += 1
     return changed
 
 
 def extract_document(document: Document, *, autodetect: bool = True, refine: bool = True,
                      ocr=None, cancel: Event | None = None) -> Document:
     previous = None
-    document.warnings = []
+    # Warnings about the file itself stay, such as which sheet was read.
+    document.warnings = [warning for warning in document.warnings if not warning.startswith("Page ")]
     document.records = []
     for page in document.pages:
         if autodetect or page.layout is None:
             try:
-                page.layout = detect_layout(page, previous)
+                page.layout = detect_layout(page, previous, rosters=document.rosters)
             except ValueError as exc:
                 document.warnings.append(str(exc))
                 continue
@@ -379,7 +537,9 @@ def extract_document(document: Document, *, autodetect: bool = True, refine: boo
         if not records:
             document.warnings.append(f"Page {page.number}: no rows found; check the column selection.")
         document.records.extend(records)
+    if refine:
+        read_marks(document, document.records, ocr, cancel=cancel)
     validate(document)
-    if refine and refine_low_confidence(document, ocr, cancel=cancel):
+    if refine and refine_rolls(document, ocr, cancel=cancel):
         validate(document)
     return document

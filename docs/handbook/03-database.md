@@ -6,6 +6,10 @@
 
 ```mermaid
 erDiagram
+    users ||--o{ semesters : owns
+    semesters ||--o{ students : lists
+    semesters ||--o{ courses : has
+    courses ||--o{ documents : "one per slot"
     users ||--o{ documents : owns
     documents ||--o{ document_pages : has
     documents ||--o{ records : has
@@ -15,13 +19,36 @@ erDiagram
         varchar password "bcrypt hash"
         varchar role "user or admin"
     }
+    semesters {
+        uuid id PK
+        int user_id FK
+        varchar batch
+        smallint year_of_study "1 to 4"
+        smallint semester_number "1 or 2"
+        smallint exam_year
+    }
+    students {
+        uuid semester_id PK
+        varchar exam_roll PK
+        text class_roll
+        text name
+        int position
+    }
+    courses {
+        uuid id PK
+        uuid semester_id FK
+        varchar code "unique per semester"
+        varchar type "theory, lab or viva"
+        float credit
+    }
     documents {
         uuid id PK
         int user_id FK
+        uuid course_id FK
+        varchar slot "unique per course"
         varchar status
         int version
-        jsonb export_columns
-        jsonb export_overrides
+        float max_mark
     }
     document_pages {
         uuid document_id PK
@@ -40,9 +67,25 @@ erDiagram
     }
 ```
 
-They are created in [`server/src/config/db.ts`](../../server/src/config/db.ts) with `CREATE TABLE IF NOT EXISTS` when the server starts.
+They are created in [`server/src/config/db.ts`](../../server/src/config/db.ts) with `CREATE TABLE IF NOT EXISTS` when the server starts. Courses and rows, for example:
 
 [`server/src/config/db.ts`](../../server/src/config/db.ts)
+
+```ts
+const coursesQuery = `
+  CREATE TABLE IF NOT EXISTS courses (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    semester_id UUID NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
+    code VARCHAR(20) NOT NULL,
+    name VARCHAR(120) NOT NULL,
+    type VARCHAR(10) NOT NULL CHECK (type IN ('theory', 'lab', 'viva')),
+    credit DOUBLE PRECISION NOT NULL CHECK (credit > 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (semester_id, code)
+  );
+`;
+```
 
 ```ts
 const recordsQuery = `
@@ -68,28 +111,31 @@ const recordsQuery = `
 
 ## Why the columns look like this
 
-**Rolls and marks are `TEXT`, not numbers.** A roll `007` would become 7. A mark can be blank, `AB` for absent, or `12/15`. And if OCR reads `1O`, we must keep and show that reading, not reject it.
+**Rolls and marks are `TEXT`, not numbers.** A roll `007` would become 7. A mark can be blank or `AB` for absent. And if OCR reads `1O`, we must keep and show that reading, not reject it.
 
 **Raw and corrected values are separate.** `raw_roll` and `raw_mark` never change during editing, so there is always a trace of what the page said.
 
-**Composite primary keys.** A row id such as `p1-r3` (page 1, row 3) is unique only within its document, so the key is `(document_id, id)`.
+**Composite primary keys.** A row id such as `p1-r3` (page 1, row 3) is unique only within its document, so the key is `(document_id, id)`. In the same way, an exam roll is unique only within its semester.
 
 **`position`.** SQL tables have no order. This column stores it, and queries use `ORDER BY position`.
 
-**UUIDs for documents, integers for users.** Document ids appear in URLs. A random UUID cannot be guessed by counting. It is only an extra layer, since every query also checks the owner.
+**No table for results.** Totals, averages and the CGPA follow from the rows, so we calculate them when they are needed ([chapter 7](07-results.md)). A stored total could disagree with its marks.
+
+**UUIDs for semesters, courses and documents, integers for users.** Their ids appear in URLs. A random UUID cannot be guessed by counting. It is only an extra layer, since every query also checks the owner.
 
 **`TIMESTAMPTZ`** stores an exact moment, so the browser can show it in the user's own time zone.
 
 ## Keys, constraints and normalisation
 
 - A **primary key** identifies a row. A **foreign key** guarantees that the referenced row exists.
-- `ON DELETE CASCADE`: deleting a document deletes its pages and rows. The database does it, so we cannot forget one.
+- `ON DELETE CASCADE`: deleting a semester deletes its students, courses and marksheets with their pages and rows. The database does it, so we cannot forget one.
 - `UNIQUE` on `email` holds even when two registrations arrive at the same moment. Checking first with `SELECT` would leave a gap between the check and the insert.
-- `CHECK` allows only known roles and statuses, even if our code has a bug.
+- `UNIQUE (course_id, slot)`: a course can never have two tutorial sheets, whatever our code does. `UNIQUE (semester_id, code)` prevents the same course twice.
+- `CHECK` allows only known roles, course types, slots and statuses, even if our code has a bug.
 
-**Normalisation** avoids storing the same fact twice. The email is stored once in `users`, not in each document. Counts such as `row_count` are calculated in the query instead of being stored, so they cannot become wrong.
+**Normalisation** avoids storing the same fact twice. A student's name is stored once in `students`, not in each marksheet: a row has only the roll. Counts such as `row_count` are calculated in the query instead of being stored, so they cannot become wrong.
 
-The structure is in third normal form except for the JSONB columns, which are a deliberate choice.
+The structure is in third normal form, with two deliberate exceptions. The JSONB columns are explained below. And `documents.user_id` could be found through the course and semester, but having it in the table keeps the ownership check to one table.
 
 ## Why JSONB
 
@@ -98,7 +144,6 @@ The structure is in third normal form except for the JSONB columns, which are a 
 | `words` | Every word on a page with its position |
 | `layout`, `mark_candidates` | Column positions |
 | `issues`, `warnings`, `notes` | Short lists of text |
-| `export_columns`, `export_overrides` | The saved spreadsheet design |
 
 These are always read and written as a whole. We never search for "all words with x > 0.5" across documents. A `words` table would hold thousands of rows per document without helping any query.
 
@@ -135,32 +180,46 @@ async findOwned(id: string, userId: number): Promise<DocumentRow | null> {
 
 One query answers both "does it exist?" and "is it yours?". The UUID check comes first because PostgreSQL would raise an error for a malformed one, and that should be 404, not 500.
 
-**The library, with counts:**
+Courses have no owner column, so there the semester decides:
 
-[`server/src/models/documentModel.ts`](../../server/src/models/documentModel.ts)
+[`server/src/models/courseModel.ts`](../../server/src/models/courseModel.ts)
 
 ```ts
-async findSummaries(userId: number): Promise<DocumentSummary[]> {
+async findOwned(id: string, userId: number): Promise<Course | null> {
+  if (!UUID.test(id)) return null;
   const query = `
-    SELECT d.id, d.filename, d.status, d.progress, d.error, d.version,
-           (SELECT COUNT(*)::int FROM document_pages p
-            WHERE p.document_id = d.id) AS page_count,
-           (SELECT COUNT(*)::int FROM records r
-            WHERE r.document_id = d.id) AS row_count,
-           (SELECT COUNT(*)::int FROM records r
-            WHERE r.document_id = d.id
-              AND jsonb_array_length(r.issues) > 0) AS review_count,
-           d.created_at, d.updated_at
-    FROM documents d
-    WHERE d.user_id = $1
-    ORDER BY d.created_at DESC
+    SELECT c.* FROM courses c JOIN semesters s ON s.id = c.semester_id
+    WHERE c.id = $1 AND s.user_id = $2
+  `;
+  const res = await pool.query(query, [id, userId]);
+  return res.rows[0] || null;
+},
+```
+
+**The semesters of a user, with their courses:**
+
+[`server/src/models/semesterModel.ts`](../../server/src/models/semesterModel.ts)
+
+```ts
+async findAll(userId: number) {
+  const query = `
+    SELECT s.*,
+           (SELECT COUNT(*)::int FROM students WHERE semester_id = s.id) AS student_count,
+           COALESCE(
+             (SELECT jsonb_agg(jsonb_build_object('id', c.id, 'code', c.code, 'name', c.name)
+                               ORDER BY c.code)
+              FROM courses c WHERE c.semester_id = s.id), '[]') AS courses
+    FROM semesters s
+    WHERE s.user_id = $1
+    ORDER BY s.created_at DESC
   `;
   const res = await pool.query(query, [userId]);
   return res.rows;
 },
 ```
 
-The three subqueries count without joining. Joining both pages and records at once would multiply them: 2 pages × 12 rows gives 24 combinations, so both counts would be wrong.
+- The subquery counts without joining. Joining students and courses at once would multiply them: 12 students × 4 courses gives 48 combinations, so the count would be wrong.
+- `jsonb_agg` packs the courses of a semester into one JSON array, so one query returns the nested list. `COALESCE` turns "no courses" (NULL) into an empty list.
 
 **The admin list uses a join:**
 
@@ -218,7 +277,7 @@ A transaction makes several statements act as one: all or nothing. The guarantee
 
 | Letter | Meaning | Here |
 | :-- | :-- | :-- |
-| Atomicity | All or nothing | Rows, overrides and the new version are saved together |
+| Atomicity | All or nothing | Rows and the new version are saved together |
 | Consistency | Constraints always hold | No row without a document |
 | Isolation | Transactions do not see each other's unfinished work | See [chapter 6](06-review-and-concurrency.md) |
 | Durability | A commit survives a crash | PostgreSQL writes its log to disk first |
@@ -272,14 +331,15 @@ An index is a sorted structure (a B-tree) that finds rows without reading the wh
 | Index | Helps |
 | :-- | :-- |
 | Primary keys, `UNIQUE (email)` | Created automatically. Lookup by id, login |
-| `documents (user_id, created_at DESC)` | The library: this user's documents, newest first, already in order |
+| `semesters (user_id, created_at DESC)` | The home page: this user's semesters, newest first, already in order |
+| `UNIQUE (course_id, slot)` | Enforces the rule and also finds the marksheets of a course |
 
 The primary key `(document_id, id)` also serves "all rows of this document", because `document_id` is its first column.
 
 ## Limits we know about
 
-- **No migrations.** `CREATE TABLE IF NOT EXISTS` does not change an existing table. Adding a column later needs an `ALTER TABLE`, ideally through a migration tool.
-- **No pagination.** The library returns all documents of a user. That is fine for dozens, not for thousands.
+- **No migrations.** `CREATE TABLE IF NOT EXISTS` does not change an existing table. Adding a column later needs an `ALTER TABLE`, ideally through a migration tool. For the change to semesters we wrote one special step: `removeStandaloneDocuments` recognises the old `documents` table by its missing `course_id`, drops it with its files, and creates the new one.
+- **No pagination.** All semesters of a user are returned at once. That is fine for dozens, not for thousands.
 - **Files are not in the transaction.** The disk and the database cannot commit together. [Chapter 5](05-upload-and-jobs.md#files-on-disk) explains the order we chose.
 
 ## Look inside
@@ -291,9 +351,10 @@ docker compose exec db psql -U postgres -d markextractor_dev
 ```sql
 \dt                                   -- list the tables
 \d records                            -- describe one
-SELECT filename, status, version FROM documents;
+SELECT code, type, credit FROM courses ORDER BY code;
+SELECT c.code, d.slot, d.status, d.version FROM documents d JOIN courses c ON c.id = d.course_id;
 SELECT roll, mark, raw_mark, issues FROM records WHERE issues <> '[]' LIMIT 5;
-EXPLAIN SELECT * FROM documents WHERE user_id = 1 ORDER BY created_at DESC;
+EXPLAIN SELECT * FROM semesters WHERE user_id = 1 ORDER BY created_at DESC;
 ```
 
 With only a few rows, `EXPLAIN` may show a sequential scan. That is correct: reading a tiny table is cheaper than using an index.

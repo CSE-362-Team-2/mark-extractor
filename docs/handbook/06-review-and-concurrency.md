@@ -1,6 +1,6 @@
 # 6. Review and concurrency
 
-[Handbook](README.md) · Previous: [Upload and extraction jobs](05-upload-and-jobs.md) · Next: [Spreadsheet export](07-export.md)
+[Handbook](README.md) · Previous: [Upload and extraction jobs](05-upload-and-jobs.md) · Next: [Results and workbook](07-results.md)
 
 This chapter contains the most interesting backend idea of the project: how to save safely when the same document is open twice.
 
@@ -160,53 +160,60 @@ Read, ask the extractor, then write in `mutate`.
 
 - A new row gets the id `manual-<uuid>`, the method `Manual`, empty raw readings and confidence 1.
 - It is appended at the end. `position` keeps that order.
-- Deleting a row also removes its export overrides, because they are stored by row id:
 
-[`server/src/models/recordModel.ts`](../../server/src/models/recordModel.ts)
+## Changing one mark from the course page
 
-```ts
-async removeOverrides(
-  client: PoolClient,
-  documentId: string,
-  rowIds: string[],
-): Promise<void> {
-  const query = `
-    UPDATE documents SET export_overrides = export_overrides - $2::text[]
-    WHERE id = $1
-  `;
-  await client.query(query, [documentId, rowIds]);
-},
-```
+A double-click in the result sheet of a course edits a mark without opening the marksheet. That page knows the student and the marksheet, but not the row. So it calls `PUT /api/documents/:id/marks/:examRoll`, and the server finds the row:
 
-`export_overrides - $2::text[]` removes several keys from a JSONB object. The change happens in the database, so no other key can be lost.
-
-## Settings
-
-`max_mark`, `absent_codes` and `allow_fractions` affect validation. PATCH means that omitted fields stay the same, so the code separates two cases:
-
-- `undefined`: not sent, keep the old value
-- `null` for `max_mark`: clear it, and use the maximum from the column header
-
-[`server/src/utils/reviewInput.ts`](../../server/src/utils/reviewInput.ts)
+[`server/src/controllers/reviewController.ts`](../../server/src/controllers/reviewController.ts)
 
 ```ts
-export const parseSettings = (body: Body): SettingsChange => {
-  const change: SettingsChange = {};
-  const { max_mark, absent_codes, allow_fractions } = body;
+// The sheet may use class rolls, so a new row must use them too.
+const rolls = rollsOf(records, students);
+const roll = [...rolls].find(([, exam]) => exam === examRoll)?.[0];
+if (!roll) throw new HttpError(404, 357, "This student cannot be matched to this marksheet");
 
-  if (max_mark !== undefined) {
-    if (max_mark !== null && !isPositive(max_mark)) {
-      throw new HttpError(
-        400,
-        357,
-        "The maximum mark must be a positive number, or null to clear it",
-      );
-    }
-    change.max_mark = max_mark;
-  }
+// When a roll occurs twice, the results show the last one.
+let row = records.findLast((record) => record.roll === roll);
+if (row) {
+  Object.assign(row, { mark, reviewed: true });
+} else {
+  row = await manualRow(document.id, 1, { roll, mark, reviewed: true });
+  records.push(row);
+}
 ```
 
-After a change, all rows are validated with the new rules and saved in the same transaction as the settings.
+- `rollsOf` is the same function that the results use, so both always mean the same row.
+- A student without a row gets a new one. That is how a forgotten 3rd mark is added.
+- **An invalid mark is refused** with 422, unlike in the review. There the issue appears next to the original. Here nobody would see it, and the course would be blocked for no visible reason.
+- Version, validation and `mutate` are the same as for every other edit.
+
+## What a row is checked against
+
+Nobody has to enter settings. They follow from the place of the marksheet:
+
+[`server/src/controllers/reviewController.ts`](../../server/src/controllers/reviewController.ts)
+
+```ts
+const settingsOf = async (document: DocumentRow): Promise<ValidationSettings> => ({
+  max_mark: document.max_mark,
+  absent_codes: ABSENT_CODES,
+  rosters: await CourseModel.getRosters(document.course_id),
+});
+```
+
+The maximum mark comes from the slot. It is stored with the document when it is uploaded. The rolls come from the student list of the semester, so a misread roll is found even if it looks like a valid number.
+
+## Replacing the student list
+
+The list decides which rolls are valid. So `PUT /api/semesters/:id/students` validates **every** marksheet of the semester again and saves all of it in one transaction:
+
+1. Read each ready marksheet with its version, and ask the extractor to validate its rows with the new rolls.
+2. Begin a transaction and lock the marksheets.
+3. Compare the versions. If one changed, or a new one arrived, answer 409 and save nothing.
+4. Replace the students and rows, and increase each version. A review page that is open in another tab then gets a 409 at its next save.
+
+It is the same idea as `mutate`, only for many documents at once.
 
 ## Re-extraction
 
@@ -221,35 +228,20 @@ If the wrong column was chosen, the user selects another or draws one. The file 
 [`server/src/controllers/reviewController.ts`](../../server/src/controllers/reviewController.ts)
 
 ```ts
-  const detail = await DocumentModel.mutate(
-    document.id,
-    document.user_id,
-    version,
-    async (client, { export_columns }) => {
-      await RecordModel.updatePages(client, document.id, result.pages);
-      await RecordModel.replaceAll(client, document.id, result.records);
-      await RecordModel.saveWarnings(client, document.id, result.warnings);
-      if (scope === "page") {
-        const replaced = records.filter((record) => record.page === page);
-        const rowIds = replaced.map((record) => record.id);
-        await RecordModel.removeOverrides(client, document.id, rowIds);
-      } else {
-        await RecordModel.clearOverrides(client, document.id);
-      }
-      if (export_columns) {
-        const columns = withNewRegions(export_columns, result.pages);
-        await RecordModel.saveExportColumns(client, document.id, columns);
-      }
-    },
-  );
-  return c.json({ document: detail }, 200);
-};
+// inside DocumentModel.mutate
+await RecordModel.updatePages(client, document.id, result.pages);
+await RecordModel.replaceAll(client, document.id, result.records);
+await RecordModel.saveWarnings(client, document.id, result.warnings);
 ```
 
-Everything that depends on the old rows is updated in the same transaction: pages, rows, warnings, overrides of replaced rows, and the regions of the Roll and Marks columns in the saved export.
+Pages, rows and warnings belong together, so they are saved in the same transaction.
 
 Manual rows on replaced pages are deleted too, so the client asks for confirmation first.
 
+## Checking many rows quickly
+
+Every OCR row must be confirmed, and a class has dozens. So confirming a row with `R` or `Enter` selects the next one. The teacher looks at the original, presses a key, and continues. If the row still has an issue, the selection stays.
+
 ## What the client does with a 409
 
-It loads the newest version, shows it, and says that the change was not saved. The typed values stay in the dialog, so the user can compare and save again. We never merge automatically: only a person can decide which mark is right.
+It loads the newest version, shows it, and says that the change was not saved. The typed values stay in the row, next to what was saved meanwhile, so the user can compare and save again. We never merge automatically: only a person can decide which mark is right.

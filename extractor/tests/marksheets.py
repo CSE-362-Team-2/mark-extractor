@@ -86,4 +86,9 @@ if __name__ == "__main__":
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "sample-marksheet.pdf").write_bytes(marksheet_pdf())
+    # The demo tutorial. 1004 is above 40 and 1008 is listed twice instead of 1009.
+    wrong = {"1004": ("1004", "45"), "1009": ("1008", "24")}
+    demo = [(wrong.get(roll, (roll,))[0], name, quiz, wrong.get(roll, (roll, total))[1])
+            for roll, name, quiz, total in STUDENTS]
+    (folder / "two-pages.pdf").write_bytes(marksheet_pdf(demo[:7], demo[7:]))
     (folder / "sample-scan.png").write_bytes(scan_png(marksheet_pdf()))

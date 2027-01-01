@@ -107,7 +107,7 @@ export const verifyToken = (token: string): JwtPayload => {
 | :-- | :-- |
 | Log out | The browser deletes the token. A copied token would work until it expires |
 | An admin is changed to a normal user | The old token still says `admin` until it expires |
-| The account is deleted | `/me` gives 404 and the client logs out. The document list is empty, and an upload fails with 500 because the foreign key does not exist |
+| The account is deleted | `/me` gives 404 and the client logs out. The semester list is empty, and creating a semester fails with 500 because the foreign key does not exist |
 
 The usual improvements are short-lived access tokens with refresh tokens, or a `token_version` column that is compared on each request.
 
@@ -128,7 +128,7 @@ authRoutes.get(
 
 The order matters: `authorize` needs the user that `authMiddleware` stored. Hiding the Users page in React is only for convenience. The 403 from the server is the real protection.
 
-Ownership is checked in SQL with `AND user_id = $2`. A missing check of this kind is called **IDOR** (insecure direct object reference): changing the id in a URL to see someone else's data. We answer **404, not 403**, because 403 would confirm that the document exists. Admins do not get access to other people's marksheets either. They only see the user list.
+Ownership is checked in SQL with `AND user_id = $2`, for semesters, courses and documents. A missing check of this kind is called **IDOR** (insecure direct object reference): changing the id in a URL to see someone else's data. We answer **404, not 403**, because 403 would confirm that the semester or document exists. Admins do not get access to other people's marksheets either. They only see the user list.
 
 ## Rate limiting
 
@@ -178,7 +178,7 @@ const createLimiter = (max: number, errMsg: string) => {
 };
 ```
 
-This is a **fixed window** counter per IP address: 10 logins per minute, 5 registrations, 60 other auth requests and 600 document requests. It slows down password guessing.
+This is a **fixed window** counter per IP address: 10 logins per minute, 5 registrations, 60 other auth requests and 600 requests for semesters, courses and documents together. It slows down password guessing.
 
 - Each limiter has its own `Map`, so many registrations do not block logins.
 - **Closures:** `store` belongs to the returned function and lives as long as the server.
@@ -194,13 +194,14 @@ This is a **fixed window** counter per IP address: 10 logins per minute, 5 regis
 | SQL injection | Parameters in every query |
 | Cross-site scripting (XSS) | React escapes text. We never insert raw HTML |
 | Cross-site request forgery (CSRF) | The token is in a header that the browser never adds by itself, unlike a cookie |
-| IDOR | `user_id` in the document query |
+| IDOR | `user_id` in every query for a semester, course or document |
 | Privilege escalation | `role` is never read from the request |
 | Password guessing | bcrypt and rate limits |
 | Path traversal (`../../etc/passwd`) | Paths are built only from a checked UUID, an extension and a page number |
 | Disguised files | The first bytes must match the extension |
-| Huge uploads | 50 MB limit while reading, 50 pages, limited image size |
-| Spreadsheet formula injection | Text cells in Excel, an apostrophe in CSV ([chapter 7](07-export.md#formula-injection)) |
+| Huge uploads | 50 MB limit while reading, 50 pages, limited image size, 2000 rows |
+| Spreadsheet formula injection | Names and rolls are written as text cells, never as formulas ([chapter 7](07-results.md#formula-injection)) |
+| Zip bombs (a small .xlsx that unpacks to gigabytes) | The unpacked size is checked before the file is opened |
 | Leaking details in errors | Generic message, details only in the log |
 | Exposed internal services | Database, API and extractor ports are bound to `127.0.0.1` |
 | Sniffing, framing | Security headers from `secureHeaders()`, HTTPS from Caddy in production |
@@ -214,4 +215,4 @@ This is a **fixed window** counter per IP address: 10 logins per minute, 5 regis
 
 ## Personal data
 
-Marksheets contain student data. Text recognition runs on our own server, not in a cloud service. The OCR models are inside the image, and the tests prove that recognition works with networking blocked. Every fixture in the repository uses invented students.
+Marksheets contain student data. Text recognition, including handwriting, runs on our own server, not in a cloud service. The OCR models are inside the image, and the tests prove that recognition works with networking blocked. Every fixture in the repository uses invented students.

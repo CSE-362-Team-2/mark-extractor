@@ -3,20 +3,15 @@ import {
   cancelDocument,
   deleteDocument,
   getDocument,
-  getDocuments,
   getPageImage,
   getSource,
-  uploadDocument,
 } from "../controllers/documentController.js";
-import { uploadLimit } from "../middleware/uploadMiddleware.js";
 import type { AuthEnv } from "../types/userType.js";
 
-// Upload, extraction jobs and the document library (Part 2).
+// One uploaded marksheet: status, files and cancelling. Uploads are in courseRoutes.
 // Mounted at /api/documents, behind documentsLimiter and authMiddleware.
 const documentRoutes = new Hono<AuthEnv>();
 
-documentRoutes.get("/", getDocuments);
-documentRoutes.post("/", uploadLimit, uploadDocument);
 documentRoutes.get("/:id", getDocument);
 documentRoutes.delete("/:id", deleteDocument);
 documentRoutes.post("/:id/cancel", cancelDocument);

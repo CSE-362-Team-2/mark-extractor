@@ -1,12 +1,12 @@
 # Review API Documentation
 
-Correcting rows, validation settings and re-extraction. Every endpoint needs `Authorization: Bearer <token>` (see [auth.md](auth.md)) and a JSON body, and returns the whole updated `{ "document": DocumentDetail }` (see [documents.md](documents.md#get-apidocumentsid)).
+Correcting rows and re-extraction. Every endpoint needs `Authorization: Bearer <token>` (see [auth.md](auth.md)) and a JSON body, and returns the whole updated `{ "document": DocumentDetail }` (see [documents.md](documents.md#get-apidocumentsid)).
 
 ## Versions
 
 Every body contains `version`, the `version` of the document the user was looking at. A successful change increments it. If the document was changed in the meantime, nothing is saved and the answer is `409`: load the document again and let the user decide.
 
-After each change **all** rows are validated again by the extractor, because one edit can create or clear a duplicate on another row. If the extractor is unavailable, the answer is `503` and nothing is changed.
+After each change **all** rows are validated again by the extractor, because one edit can create or clear a duplicate on another row. Rolls are compared with the student list of the semester, and marks with the maximum of the slot. If the extractor is unavailable, the answer is `503` and nothing is changed.
 
 ## Errors of every endpoint
 
@@ -31,7 +31,7 @@ After each change **all** rows are validated again by the extractor, because one
 | :-- | :-- | :-- | :-- |
 | `version` | `number` | **Yes** | Current version |
 | `roll` | `string` | **Yes** | At most 64 characters |
-| `mark` | `string` | **Yes** | At most 64 characters. Blank stays blank, it never becomes 0 |
+| `mark` | `string` | **Yes** | At most 64 characters. Blank is allowed and counts as 0 in the results |
 | `reviewed` | `boolean` | No | Default `true` |
 
 ```json
@@ -78,24 +78,28 @@ Errors: `400` codes `352` and `353` as above, `400` code `354` (`page` is not a 
 { "version": 6 }
 ```
 
-Success is `200 OK`. Corrected export values of the row are removed too. Errors: `404` code `356`.
+Success is `200 OK`. Errors: `404` code `356`.
 
-## PATCH /api/documents/:id/settings
+## PUT /api/documents/:id/marks/:examRoll
 
-An omitted field stays unchanged.
+Sets the mark of one student without knowing the row, for the result sheet of a course. The row is found by exam roll, or by class roll if the marksheet uses those. A student without a row gets a new one on page 1. The row counts as reviewed.
 
 | Field | Type | Required | Description |
 | :-- | :-- | :-- | :-- |
 | `version` | `number` | **Yes** | Current version |
-| `max_mark` | `number \| null` | No | Positive. `null` clears it, so the maximum in the column header applies |
-| `absent_codes` | `string[]` | No | Accepted instead of a mark. At most 20 of at most 16 characters. Trimmed and de-duplicated |
-| `allow_fractions` | `boolean` | No | Accept marks like `12/15` |
+| `mark` | `string` | **Yes** | At most 64 characters. Blank is allowed |
 
 ```json
-{ "version": 7, "max_mark": null, "absent_codes": ["AB", "W"] }
+{ "version": 7, "mark": "48.5" }
 ```
 
-Success is `200 OK`. Errors: `400` codes `357` (`max_mark`), `358` (`absent_codes`), `359` (`allow_fractions`).
+Success is `200 OK`. Unlike the endpoints above, it saves nothing if the row would have an issue.
+
+| Status | `errCode` | Meaning |
+| :-- | :-- | :-- |
+| 400 | 352 | `mark` is not valid text |
+| 404 | 357 | The student is not in the list, or has no class roll while the marksheet uses class rolls |
+| 422 | 358 | The row would have an issue. `errMsg` names it, such as `Not saved: Mark exceeds 60` |
 
 ## POST /api/documents/:id/reextract
 
@@ -126,7 +130,7 @@ Reads rows from the stored pages again. This replaces edits, verification and ma
 
 The roll column must be left of the marks column without overlap, and `top` above `bottom`. `label`, `max_mark` and `automatic` are optional.
 
-Success is `200 OK`. Corrected export values are cleared for the replaced rows, and the Roll and Marks columns of a saved export layout move to the new position.
+Success is `200 OK`.
 
 | Status | `errCode` | Meaning |
 | :-- | :-- | :-- |
@@ -140,8 +144,8 @@ Success is `200 OK`. Corrected export values are cleared for the replaced rows, 
 
 ## Tests
 
-`tests/postman/review.json` needs the extractor and the demo user from `pnpm seed`. It can be run repeatedly and leaves `demo-review.pdf` as it was extracted:
+`tests/postman/review.json` needs the extractor. It registers its own users, and deletes its semester at the end:
 
 ```bash
-pnpm dlx newman@6 run tests/postman/review.json
+pnpm dlx newman@6 run tests/postman/review.json --working-dir tests/fixtures
 ```

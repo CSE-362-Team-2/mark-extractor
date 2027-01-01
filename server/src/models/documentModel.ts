@@ -85,8 +85,19 @@ export const DocumentModel = {
       status: recordStatus(record),
     }));
 
+    const course = (
+      await pool.query(`SELECT semester_id, code, name FROM courses WHERE id = $1`, [
+        document.course_id,
+      ])
+    ).rows[0];
+    if (!course) return null;
+
     return {
       id: document.id,
+      course_id: document.course_id,
+      slot: document.slot,
+      semester_id: course.semester_id,
+      course: { code: course.code, name: course.name },
       filename: document.filename,
       status: document.status,
       progress: document.progress,
@@ -99,18 +110,17 @@ export const DocumentModel = {
       created_at: document.created_at,
       updated_at: document.updated_at,
       max_mark: document.max_mark,
-      absent_codes: document.absent_codes,
-      allow_fractions: document.allow_fractions,
       warnings: document.warnings,
-      export_columns: document.export_columns,
       pages,
       records,
     };
   },
 
-  async findSummaries(userId: number): Promise<DocumentSummary[]> {
+  // The marksheets of some courses, for lists and progress.
+  async findByCourses(courseIds: string[]): Promise<DocumentSummary[]> {
     const query = `
-      SELECT d.id, d.filename, d.status, d.progress, d.error, d.version,
+      SELECT d.id, d.course_id, d.slot, d.filename, d.status, d.progress, d.error,
+             d.version,
              (SELECT COUNT(*)::int FROM document_pages p
               WHERE p.document_id = d.id) AS page_count,
              (SELECT COUNT(*)::int FROM records r
@@ -120,11 +130,28 @@ export const DocumentModel = {
                 AND jsonb_array_length(r.issues) > 0) AS review_count,
              d.created_at, d.updated_at
       FROM documents d
-      WHERE d.user_id = $1
-      ORDER BY d.created_at DESC
+      WHERE d.course_id = ANY($1)
     `;
-    const res = await pool.query(query, [userId]);
+    const res = await pool.query(query, [courseIds]);
     return res.rows;
+  },
+
+  // Roll and mark of every row, grouped by document.
+  async getMarks(
+    documentIds: string[],
+  ): Promise<Map<string, { roll: string; mark: string }[]>> {
+    const query = `
+      SELECT document_id, roll, mark FROM records
+      WHERE document_id = ANY($1) ORDER BY position
+    `;
+    const res = await pool.query(query, [documentIds]);
+    const marks = new Map<string, { roll: string; mark: string }[]>();
+    for (const { document_id, roll, mark } of res.rows) {
+      const rows = marks.get(document_id) ?? [];
+      rows.push({ roll, mark });
+      marks.set(document_id, rows);
+    }
+    return marks;
   },
 
   async hasPage(id: string, number: number): Promise<boolean> {
@@ -134,23 +161,72 @@ export const DocumentModel = {
     return res.rows.length > 0;
   },
 
+  // Takes the place of an older document in the same slot, whose id is returned
+  // so that its files can be deleted. Throws HttpError 409 while that one is active.
   async create(
     document: Pick<
       DocumentRow,
-      "id" | "user_id" | "filename" | "mime_type" | "force_ocr"
+      | "id"
+      | "user_id"
+      | "course_id"
+      | "slot"
+      | "filename"
+      | "mime_type"
+      | "force_ocr"
+      | "max_mark"
     >,
-  ): Promise<void> {
-    const query = `
-      INSERT INTO documents (id, user_id, filename, mime_type, force_ocr, progress)
-      VALUES ($1, $2, $3, $4, $5, 'Waiting for the extraction service…')
-    `;
-    await pool.query(query, [
-      document.id,
-      document.user_id,
-      document.filename,
-      document.mime_type,
-      document.force_ocr,
-    ]);
+    replace: boolean,
+  ): Promise<string | null> {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      // Two uploads to the same course wait for each other here.
+      await client.query(`SELECT 1 FROM courses WHERE id = $1 FOR UPDATE`, [
+        document.course_id,
+      ]);
+      const res = await client.query(
+        `SELECT id, status FROM documents WHERE course_id = $1 AND slot = $2 FOR UPDATE`,
+        [document.course_id, document.slot],
+      );
+      const old: Pick<DocumentRow, "id" | "status"> | undefined = res.rows[0];
+      if (old && !replace) {
+        throw new HttpError(
+          409,
+          308,
+          "This marksheet was already uploaded. Confirm that you want to replace it",
+        );
+      }
+      if (old && ["queued", "processing", "cancelling"].includes(old.status)) {
+        throw new HttpError(
+          409,
+          311,
+          "Cancel the extraction of the current file before replacing it",
+        );
+      }
+      if (old) await client.query(`DELETE FROM documents WHERE id = $1`, [old.id]);
+      await client.query(
+        `INSERT INTO documents
+           (id, user_id, course_id, slot, filename, mime_type, force_ocr, max_mark, progress)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Waiting for the extraction service…')`,
+        [
+          document.id,
+          document.user_id,
+          document.course_id,
+          document.slot,
+          document.filename,
+          document.mime_type,
+          document.force_ocr,
+          document.max_mark,
+        ],
+      );
+      await client.query("COMMIT");
+      return old?.id ?? null;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   },
 
   // False while it is active. Pages and records go with it (ON DELETE CASCADE).

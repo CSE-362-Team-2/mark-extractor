@@ -1,3 +1,5 @@
+import type { Course, Slot } from "./semesterType.js";
+
 export type DocumentStatus =
   | "queued"
   | "processing"
@@ -67,21 +69,12 @@ export type RecordStatus = "Needs review" | "Reviewed" | "Ready";
 
 export type RecordView = MarkRecord & { status: RecordStatus };
 
-export type ExportColumn = {
-  id: string;
-  name: string;
-  kind: "text" | "number";
-  source: "roll" | "mark" | "region";
-  regions: Record<string, Box>;
-};
-
-// { [row id]: { [column id]: corrected value } }
-export type ExportOverrides = Record<string, Record<string, string>>;
-
 // A row of the documents table.
 export type DocumentRow = {
   id: string;
   user_id: number;
+  course_id: string;
+  slot: Slot;
   filename: string;
   mime_type: string;
   status: DocumentStatus;
@@ -89,12 +82,8 @@ export type DocumentRow = {
   error: string | null;
   force_ocr: boolean;
   version: number;
-  max_mark: number | null;
-  absent_codes: string[];
-  allow_fractions: boolean;
+  max_mark: number;
   warnings: string[];
-  export_columns: ExportColumn[] | null;
-  export_overrides: ExportOverrides;
   created_at: Date;
   updated_at: Date;
 };
@@ -102,6 +91,8 @@ export type DocumentRow = {
 export type DocumentSummary = Pick<
   DocumentRow,
   | "id"
+  | "course_id"
+  | "slot"
   | "filename"
   | "status"
   | "progress"
@@ -112,15 +103,10 @@ export type DocumentSummary = Pick<
 > & { page_count: number; row_count: number; review_count: number };
 
 export type DocumentDetail = DocumentSummary &
-  Pick<
-    DocumentRow,
-    | "max_mark"
-    | "absent_codes"
-    | "allow_fractions"
-    | "warnings"
-    | "export_columns"
-  > & {
+  Pick<DocumentRow, "max_mark" | "warnings"> & {
     verified_count: number;
+    semester_id: string;
+    course: Pick<Course, "code" | "name">;
     pages: DocumentPage[];
     records: RecordView[];
   };

@@ -595,6 +595,14 @@
   justify-content: space-between;
 }
 
+.row-detail-header > div {
+  margin-right: auto;
+}
+
+.row-detail-header .text-button + .text-button {
+  margin-left: 14px;
+}
+
 .row-detail-header .eyebrow {
   font-size: 7px;
   letter-spacing: 1.2px;
@@ -675,73 +683,6 @@
   height: 12px;
 }
 
-.validation-settings {
-  border-top: 1px solid #eaf0e1;
-  padding: 0 17px;
-}
-
-.validation-settings summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 9px;
-  color: #94a184;
-  padding: 13px 0;
-  cursor: pointer;
-  list-style: none;
-}
-
-.validation-settings summary::-webkit-details-marker {
-  display: none;
-}
-
-.validation-settings summary svg {
-  width: 12px;
-  height: 12px;
-}
-
-.validation-settings summary>span:last-child {
-  margin-left: auto;
-}
-
-.validation-settings[open] summary>span:last-child {
-  transform: rotate(180deg);
-}
-
-.validation-settings form {
-  padding-bottom: 14px;
-}
-
-.validation-settings label {
-  font-size: 10px;
-  color: #809273;
-  display: block;
-  margin-bottom: 5px;
-}
-
-.validation-settings form>div {
-  display: flex;
-  gap: 8px;
-}
-
-.validation-settings input {
-  font-size: 10px;
-  min-width: 0;
-  border: 1px solid #dce5d2;
-  border-radius: 5px;
-  background: #fff;
-  padding: 7px 9px;
-  flex: 1;
-  width: 100px;
-  color: #617851;
-}
-
-.validation-settings p {
-  font-size: 9px;
-  color: #a3ae94;
-  margin: 6px 0 0;
-}
-
 .workspace-footer {
   display: flex;
   align-items: center;
@@ -775,36 +716,6 @@
 
 .warning-banner span {
   display: block;
-}
-
-.form-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin-bottom: 14px;
-}
-
-.form-fields label {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  font-size: 11px;
-  color: #748b65;
-}
-
-.form-fields input {
-  width: 100%;
-  padding: 11px 12px;
-  border: 1px solid #dae4d0;
-  border-radius: 6px;
-  color: #435e38;
-  background: #fcfdf9;
-  font-size: 14px;
-}
-
-.form-fields input::placeholder {
-  font-size: 10px;
-  color: #b0b99f;
 }
 
 .saving {
@@ -1109,19 +1020,6 @@
   font-size: 11px;
 }
 
-.validation-settings summary {
-  font-size: 11px;
-}
-
-.validation-settings label,
-.validation-settings input {
-  font-size: 12px;
-}
-
-.validation-settings p {
-  font-size: 10px;
-}
-
 .workspace-footer {
   font-size: 10px;
   color: #8b9c7e;
@@ -1287,19 +1185,6 @@ tr.low-confidence td:first-child {
   color: #a4594a;
 }
 
-.validation-settings form>div+label {
-  margin-top: 12px;
-}
-
-.validation-settings .checkbox-option {
-  display: flex;
-}
-
-.validation-settings .checkbox-option input {
-  flex: none;
-  width: auto;
-}
-
 /* The buttons are inline content, so a narrow cell would end in an ellipsis. */
 .table-scroll td:nth-child(n+4) {
   padding-left: 6px;
@@ -1350,6 +1235,40 @@ tr.low-confidence td:first-child {
   .table-scroll th:nth-child(5) {
     width: 36px;
   }
+}
+
+/* A row that is edited in place. The inputs do not change its height. */
+.table-scroll tr.editing {
+  cursor: default;
+}
+
+.table-scroll .editing td:nth-child(-n+2) {
+  padding: 0 4px;
+}
+
+.table-scroll .editing input {
+  width: 100%;
+  height: 32px;
+  padding: 0 9px;
+  border: 2px solid var(--ok);
+  border-radius: 5px;
+  outline: none;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+}
+
+.table-scroll .editing input:not(:focus) {
+  border-color: var(--card-line);
+}
+
+.table-scroll .editing-note {
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.table-scroll .editing .icon-button {
+  opacity: 1;
 }
 
 /* A long column name must not push the page wider than the screen. */

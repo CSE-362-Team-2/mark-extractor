@@ -1,25 +1,23 @@
 import { randomUUID } from "node:crypto";
 import type { Context } from "hono";
+import { CourseModel } from "../models/courseModel.js";
 import { assertEditable, DocumentModel } from "../models/documentModel.js";
 import { RecordModel } from "../models/recordModel.js";
-import type {
-  Box,
-  DocumentRow,
-  ExportColumn,
-  MarkRecord,
-  PageData,
-} from "../types/documentType.js";
-import type { PageImage } from "../types/extractorType.js";
+import { SemesterModel } from "../models/semesterModel.js";
+import type { DocumentRow, MarkRecord } from "../types/documentType.js";
+import type { PageImage, ValidationSettings } from "../types/extractorType.js";
+import type { RowValues } from "../types/reviewType.js";
 import type { AuthEnv } from "../types/userType.js";
-import { extractorClient, ExtractorError } from "../utils/extractorClient.js";
+import { extractorClient, fromExtractor } from "../utils/extractorClient.js";
 import { HttpError } from "../utils/httpError.js";
+import { ABSENT_CODES } from "../utils/marks.js";
+import { rollsOf } from "../utils/results.js";
 import {
   parseBody,
   parseLayout,
   parsePage,
   parseRow,
   parseScope,
-  parseSettings,
   parseVersion,
 } from "../utils/reviewInput.js";
 import { storage } from "../utils/storage.js";
@@ -44,30 +42,41 @@ const editableDocument = async (
 const rowNotFound = () => new HttpError(404, 356, "Row not found");
 const pageNotFound = () => new HttpError(404, 355, "Page not found");
 
-const fromExtractor = async <T>(call: Promise<T>): Promise<T> => {
-  try {
-    return await call;
-  } catch (error) {
-    if (error instanceof ExtractorError && error.status < 500) {
-      throw new HttpError(422, 364, error.message);
-    }
-    // Unreachable, failed, or stopped halfway through its answer.
-    console.error("Extractor error:", error);
-    throw new HttpError(
-      503,
-      365,
-      "The extraction service is unavailable. Nothing was changed. Try again shortly",
-    );
-  }
-};
+const settingsOf = async (document: DocumentRow): Promise<ValidationSettings> => ({
+  max_mark: document.max_mark,
+  absent_codes: ABSENT_CODES,
+  rosters: await CourseModel.getRosters(document.course_id),
+});
 
-const validated = (
+const validated = async (
   records: MarkRecord[],
-  { max_mark, absent_codes, allow_fractions }: DocumentRow,
+  document: DocumentRow,
 ): Promise<MarkRecord[]> =>
   fromExtractor(
-    extractorClient.validate({ records, max_mark, absent_codes, allow_fractions }),
+    extractorClient.validate({ records, ...(await settingsOf(document)) }),
   );
+
+// A row that was typed in, not read from the page.
+const manualRow = async (
+  documentId: string,
+  number: number,
+  values: RowValues,
+): Promise<MarkRecord> => {
+  const page = await RecordModel.findPage(documentId, number);
+  if (!page) throw pageNotFound();
+  return {
+    ...values,
+    id: `manual-${randomUUID()}`,
+    page: number,
+    raw_roll: "",
+    raw_mark: "",
+    box: [0, 0, 1, 1],
+    method: "Manual",
+    confidence: 1,
+    max_mark: page.layout?.max_mark ?? null,
+    issues: [],
+  };
+};
 
 // PATCH /api/documents/:id/rows/:rowId
 export const updateRow = async (c: ReviewContext) => {
@@ -100,21 +109,8 @@ export const addRow = async (c: ReviewContext) => {
   const values = parseRow(body);
   const document = await editableDocument(c, version);
 
-  const page = await RecordModel.findPage(document.id, number);
-  if (!page) throw pageNotFound();
-  const records = await DocumentModel.getRecords(document.id);
-  records.push({
-    ...values,
-    id: `manual-${randomUUID()}`,
-    page: number,
-    raw_roll: "",
-    raw_mark: "",
-    box: [0, 0, 1, 1],
-    method: "Manual",
-    confidence: 1,
-    max_mark: page.layout?.max_mark ?? null,
-    issues: [],
-  });
+  const row = await manualRow(document.id, number, values);
+  const records = [...(await DocumentModel.getRecords(document.id)), row];
 
   const saved = await validated(records, document);
   const detail = await DocumentModel.mutate(
@@ -124,6 +120,45 @@ export const addRow = async (c: ReviewContext) => {
     (client) => RecordModel.replaceAll(client, document.id, saved),
   );
   return c.json({ document: detail }, 201);
+};
+
+// PUT /api/documents/:id/marks/:examRoll
+// Sets the mark of one student from the course page, where the source is not
+// visible. So an invalid mark is refused here, not saved for a later review.
+export const setMark = async (c: ReviewContext) => {
+  const body = await parseBody(c.req.json());
+  const version = parseVersion(body);
+  const { mark } = parseRow({ roll: "", mark: body.mark });
+  const document = await editableDocument(c, version);
+
+  const course = await CourseModel.findOwned(document.course_id, document.user_id);
+  const students = course ? await SemesterModel.getStudents(course.semester_id) : [];
+  const examRoll = c.req.param("examRoll") ?? "";
+  const records = await DocumentModel.getRecords(document.id);
+  // The sheet may use class rolls, so a new row must use them too.
+  const rolls = rollsOf(records, students);
+  const roll = [...rolls].find(([, exam]) => exam === examRoll)?.[0];
+  if (!roll) throw new HttpError(404, 357, "This student cannot be matched to this marksheet");
+
+  // When a roll occurs twice, the results show the last one.
+  let row = records.findLast((record) => record.roll === roll);
+  if (row) {
+    Object.assign(row, { mark, reviewed: true });
+  } else {
+    row = await manualRow(document.id, 1, { roll, mark, reviewed: true });
+    records.push(row);
+  }
+
+  const saved = await validated(records, document);
+  const issues = saved.find(({ id }) => id === row.id)?.issues ?? [];
+  if (issues.length) throw new HttpError(422, 358, `Not saved: ${issues.join("; ")}`);
+  const detail = await DocumentModel.mutate(
+    document.id,
+    document.user_id,
+    version,
+    (client) => RecordModel.replaceAll(client, document.id, saved),
+  );
+  return c.json({ document: detail }, 200);
 };
 
 // DELETE /api/documents/:id/rows/:rowId
@@ -141,32 +176,7 @@ export const deleteRow = async (c: ReviewContext) => {
     document.id,
     document.user_id,
     version,
-    async (client) => {
-      await RecordModel.replaceAll(client, document.id, saved);
-      await RecordModel.removeOverrides(client, document.id, [rowId]);
-    },
-  );
-  return c.json({ document: detail }, 200);
-};
-
-// PATCH /api/documents/:id/settings
-export const updateSettings = async (c: ReviewContext) => {
-  const body = await parseBody(c.req.json());
-  const version = parseVersion(body);
-  const change = parseSettings(body);
-  const document = await editableDocument(c, version);
-
-  const updated = { ...document, ...change };
-  const records = await DocumentModel.getRecords(document.id);
-  const saved = await validated(records, updated);
-  const detail = await DocumentModel.mutate(
-    document.id,
-    document.user_id,
-    version,
-    async (client) => {
-      await RecordModel.saveSettings(client, document.id, updated);
-      await RecordModel.replaceAll(client, document.id, saved);
-    },
+    (client) => RecordModel.replaceAll(client, document.id, saved),
   );
   return c.json({ document: detail }, 200);
 };
@@ -179,23 +189,6 @@ const readPageImage = async (id: string, number: number): Promise<PageImage> => 
     throw new HttpError(404, 313, "The stored file is missing");
   }
 };
-
-// The exported Roll and Marks columns follow the columns that were read.
-const withNewRegions = (
-  columns: ExportColumn[],
-  pages: PageData[],
-): ExportColumn[] =>
-  columns.map((column) => {
-    const { source } = column;
-    if (source === "region") return column;
-    const regions: Record<string, Box> = {};
-    for (const { number, layout } of pages) {
-      if (!layout) continue;
-      const [left, right] = layout[source];
-      regions[String(number)] = [left, layout.top, right, layout.bottom];
-    }
-    return { ...column, regions };
-  });
 
 // POST /api/documents/:id/reextract
 export const reextract = async (c: ReviewContext) => {
@@ -213,19 +206,16 @@ export const reextract = async (c: ReviewContext) => {
     pages.map(({ number }) => readPageImage(document.id, number)),
   );
 
-  const { warnings, max_mark, absent_codes, allow_fractions } = document;
   const result = await fromExtractor(
     extractorClient.reextract(
       {
         pages,
         records,
-        warnings,
+        warnings: document.warnings,
         page,
         scope,
         layout,
-        max_mark,
-        absent_codes,
-        allow_fractions,
+        ...(await settingsOf(document)),
       },
       images,
     ),
@@ -235,21 +225,10 @@ export const reextract = async (c: ReviewContext) => {
     document.id,
     document.user_id,
     version,
-    async (client, { export_columns }) => {
+    async (client) => {
       await RecordModel.updatePages(client, document.id, result.pages);
       await RecordModel.replaceAll(client, document.id, result.records);
       await RecordModel.saveWarnings(client, document.id, result.warnings);
-      if (scope === "page") {
-        const replaced = records.filter((record) => record.page === page);
-        const rowIds = replaced.map((record) => record.id);
-        await RecordModel.removeOverrides(client, document.id, rowIds);
-      } else {
-        await RecordModel.clearOverrides(client, document.id);
-      }
-      if (export_columns) {
-        const columns = withNewRegions(export_columns, result.pages);
-        await RecordModel.saveExportColumns(client, document.id, columns);
-      }
     },
   );
   return c.json({ document: detail }, 200);

@@ -4,6 +4,8 @@
 
 ## Uploading a file
 
+A marksheet is uploaded to a **slot** of a course: `POST /api/courses/:id/documents/tutorial`. The slot already says what the maximum mark is, so the user does not have to enter it.
+
 Files are sent as `multipart/form-data`, because JSON cannot carry binary data efficiently. The body is split into parts by a boundary, one per field.
 
 The checks run from cheap to expensive:
@@ -11,10 +13,12 @@ The checks run from cheap to expensive:
 | Check | Where | Error |
 | :-- | :-- | :-- |
 | Request larger than 51 MB | `uploadLimit`, while the body is arriving | 413 |
-| A file was sent | Controller | 400 |
+| The course exists, is ours and has this slot | Controller | 404 |
+| A file was sent | `readUpload` | 400 |
 | Known extension | `fileTypeOf` | 415 |
-| At most 50 MB, not empty | Controller | 413, 400 |
+| At most 50 MB, not empty | `readUpload` | 413, 400 |
 | The content matches the extension | Magic bytes | 415 |
+| The slot is free, or `replace` was sent | `DocumentModel.create` | 409 |
 | Damaged, locked, more than 50 pages | Extractor, later | Status `error` |
 
 The extra 1 MB in the first check leaves room for the multipart framing around a 50 MB file.
@@ -29,6 +33,16 @@ const FILE_TYPES: Record<string, FileType> = {
     mime_type: "application/pdf",
     // Readers accept a header anywhere in the first 1024 bytes.
     matches: (data) => data.subarray(0, 1024).includes("%PDF-"),
+  },
+  // An .xlsx file is a ZIP archive.
+  ".xlsx": {
+    mime_type:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    matches: startsWith("PK\x03\x04"),
+  },
+  ".csv": {
+    mime_type: "text/csv",
+    matches: (data) => !data.includes(0),
   },
   ".png": {
     mime_type: "image/png",
@@ -47,6 +61,8 @@ const FILE_TYPES: Record<string, FileType> = {
   },
 };
 ```
+
+An `.xlsx` file is a ZIP archive, so it starts with `PK`. A CSV file has no fixed first bytes. So we only refuse files that contain a zero byte, which text never does.
 
 The browser also sends a MIME type, but the client controls it, so we ignore it and decide ourselves.
 
@@ -110,26 +126,39 @@ Only this file builds paths. The user's filename contributes nothing but its ext
 
 ```ts
 const id = randomUUID();
+let replaced: string | null;
 try {
   await storage.saveSource(id, filename, data);
-  await DocumentModel.create({
-    id,
-    user_id: c.get("user").id,
-    filename,
-    mime_type: type.mime_type,
-    force_ocr: body.force_ocr === "true",
-  });
+  replaced = await DocumentModel.create(
+    {
+      id,
+      user_id: userId,
+      course_id: course.id,
+      slot: slot.id,
+      filename,
+      mime_type,
+      force_ocr: body?.force_ocr === "true",
+      max_mark: slot.max_mark,
+    },
+    body?.replace === "true",
+  );
 } catch (error) {
   await storage.deleteDocument(id);
   throw error;
 }
+if (replaced) await storage.deleteDocument(replaced);
 const document = await detail(c, id);
-extractionQueue.add(id, typeof body.password === "string" ? body.password : "");
+extractionQueue.add(id, typeof body?.password === "string" ? body.password : "");
 return c.json({ document }, 202);
 ```
 
 - **Upload:** file first, then the row. If the insert fails, the file is removed. There is never a document without its file.
+- **Replace:** the old row is deleted and the new one inserted in one transaction. Only then are the old files deleted.
 - **Delete:** row first, then the file. If the server crashes in between, an unused folder remains. That wastes space but breaks nothing.
+
+**Two uploads to the same slot at once?** `create` locks the course row first, so the second upload waits. It then finds the slot occupied and answers 409, unless the user chose to replace. The constraint `UNIQUE (course_id, slot)` would stop it even if our code were wrong.
+
+Replacing deletes corrections that a person made. That is why the server asks for an explicit `replace`, and the dialog warns first.
 
 ## Why a job queue
 
@@ -210,7 +239,16 @@ const extract = async (job: Job): Promise<void> => {
         filename: document.filename,
         mime_type: document.mime_type,
       },
-      { force_ocr: document.force_ocr, password: job.password, signal },
+      {
+        settings: {
+          max_mark: document.max_mark,
+          absent_codes: ABSENT_CODES,
+          rosters: await CourseModel.getRosters(document.course_id),
+        },
+        force_ocr: document.force_ocr,
+        password: job.password,
+        signal,
+      },
     );
     const pages: (PageData & DocumentPage)[] = [];
     for await (const event of events) {
@@ -258,7 +296,7 @@ const extract = async (job: Job): Promise<void> => {
 Read it as a story:
 
 1. `startExtraction` changes `queued` to `processing`. If the user cancelled first, no row matches and the job ends.
-2. The file is sent to the extractor, and events are handled as they arrive.
+2. The file is sent to the extractor together with the settings: the maximum mark of the slot, the codes for absent, and the rolls of the semester. Events are handled as they arrive.
 3. `progress` updates the text the user sees. `page` saves an image. The result saves everything in one transaction.
 4. If the stream ends without a result, the extractor died. That counts as an error, not as success.
 5. The three failures are kept apart: cancelled, a message meant for the user, and an unexpected bug.

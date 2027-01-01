@@ -1,9 +1,5 @@
 import type { Layout } from "../types/documentType.js";
-import type {
-  ReextractScope,
-  RowValues,
-  SettingsChange,
-} from "../types/reviewType.js";
+import type { ReextractScope, RowValues } from "../types/reviewType.js";
 import { HttpError } from "./httpError.js";
 
 export type Body = Record<string, unknown>;
@@ -12,7 +8,7 @@ const isObject = (value: unknown): value is Body =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 // PostgreSQL cannot store NUL characters or broken surrogate pairs.
-const isText = (value: unknown, maxLength: number): value is string =>
+export const isText = (value: unknown, maxLength: number): value is string =>
   typeof value === "string" &&
   value.length <= maxLength &&
   !value.includes("\0") &&
@@ -36,7 +32,8 @@ export const parseVersion = ({ version }: Body): number => {
   return version as number;
 };
 
-// Blank values are kept: the extractor reports them as missing.
+// Blank values are kept: a blank mark counts as 0 in the results, a blank roll
+// is reported by the extractor.
 export const parseRow = ({ roll, mark, reviewed = true }: Body): RowValues => {
   if (!isText(roll, 64) || !isText(mark, 64)) {
     throw new HttpError(
@@ -57,44 +54,6 @@ export const parsePage = ({ page }: Body): number => {
     throw new HttpError(400, 354, "`page` must be a page number");
   }
   return page as number;
-};
-
-export const parseSettings = (body: Body): SettingsChange => {
-  const change: SettingsChange = {};
-  const { max_mark, absent_codes, allow_fractions } = body;
-
-  if (max_mark !== undefined) {
-    if (max_mark !== null && !isPositive(max_mark)) {
-      throw new HttpError(
-        400,
-        357,
-        "The maximum mark must be a positive number, or null to clear it",
-      );
-    }
-    change.max_mark = max_mark;
-  }
-  if (absent_codes !== undefined) {
-    if (
-      !Array.isArray(absent_codes) ||
-      absent_codes.length > 20 ||
-      !absent_codes.every((code) => isText(code, 16))
-    ) {
-      throw new HttpError(
-        400,
-        358,
-        "Use at most 20 absent codes of at most 16 characters each",
-      );
-    }
-    const codes = absent_codes.map((code: string) => code.trim()).filter(Boolean);
-    change.absent_codes = [...new Set(codes)];
-  }
-  if (allow_fractions !== undefined) {
-    if (typeof allow_fractions !== "boolean") {
-      throw new HttpError(400, 359, "`allow_fractions` must be true or false");
-    }
-    change.allow_fractions = allow_fractions;
-  }
-  return change;
 };
 
 export const parseScope = ({ scope }: Body): ReextractScope => {

@@ -6,12 +6,14 @@ import FeedbackProvider from "./context/FeedbackProvider.jsx";
 import AppLayout from "./components/AppLayout.jsx";
 import { AdminRoute, GuestRoute, ProtectedRoute } from "./components/guards.jsx";
 import AdminPage from "./pages/AdminPage.jsx";
+import CoursePage from "./pages/CoursePage.jsx";
 import DocumentPage from "./pages/DocumentPage.jsx";
-import ExportPage from "./pages/ExportPage.jsx";
-import LibraryPage from "./pages/LibraryPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
+import ResultsPage from "./pages/ResultsPage.jsx";
+import SemesterPage from "./pages/SemesterPage.jsx";
+import SemestersPage from "./pages/SemestersPage.jsx";
 
 // `handle.crumb` is the page name shown in the top bar.
 const router = createBrowserRouter([
@@ -28,16 +30,18 @@ const router = createBrowserRouter([
       {
         Component: AppLayout,
         children: [
-          { path: "/", Component: LibraryPage, handle: { crumb: "Documents" } },
+          { path: "/", Component: SemestersPage, handle: { crumb: "Semesters" } },
+          { path: "/semesters/:id", Component: SemesterPage, handle: { crumb: "Semester" } },
+          {
+            path: "/semesters/:id/results",
+            Component: ResultsPage,
+            handle: { crumb: "Results" },
+          },
+          { path: "/courses/:id", Component: CoursePage, handle: { crumb: "Course" } },
           {
             path: "/documents/:id",
             Component: DocumentPage,
             handle: { crumb: "Review" },
-          },
-          {
-            path: "/documents/:id/export",
-            Component: ExportPage,
-            handle: { crumb: "Spreadsheet" },
           },
           {
             Component: AdminRoute,

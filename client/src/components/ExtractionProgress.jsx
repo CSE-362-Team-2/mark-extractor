@@ -1,4 +1,5 @@
-import { isActive, useDocuments } from "../context/documents.js";
+import { Link } from "react-router";
+import { isActive } from "../utils/format.js";
 import PointField from "./fx/PointField.jsx";
 import { motion } from "motion/react";
 
@@ -8,27 +9,26 @@ const describe = ({ status, error }) => {
       badge: "LET’S TAKE ANOTHER LOOK",
       title: "We couldn’t read this file",
       note: /password/i.test(error)
-        ? "Choose the file again and enter its password before uploading."
-        : "Try an upright, clear PDF or image. Your original file has not been changed.",
+        ? "Upload the file again from the course page and enter its password."
+        : "Try a clear, upright scan, or an Excel file. Your original file has not been changed.",
     };
   }
   if (status === "cancelled") {
     return {
       badge: "EXTRACTION STOPPED",
       title: "Extraction cancelled",
-      note: "You can upload another document whenever you’re ready.",
+      note: "You can upload it again from the course page.",
     };
   }
   return {
     badge: "WORKING ON IT",
-    title: status === "queued" ? "Your document is in line" : "Reading your marksheet",
-    note: "You can leave this page open. Your document will appear here when it’s ready.",
+    title: status === "queued" ? "Your marksheet is in line" : "Reading your marksheet",
+    note: "You can leave this page. Reading goes on, and the course page shows when it is ready.",
   };
 };
 
 // Every state of a document before it can be reviewed.
 export default function ExtractionProgress({ document, onCancel, onRemove }) {
-  const { openUpload } = useDocuments();
   const { status } = document;
   const active = isActive(document);
   const { badge, title, note } = describe(document);
@@ -61,11 +61,11 @@ export default function ExtractionProgress({ document, onCancel, onRemove }) {
             </button>
           ) : (
             <>
-              <button className="button secondary" onClick={() => openUpload()}>
-                Choose another file
-              </button>
+              <Link className="button secondary" to={`/courses/${document.course_id}`}>
+                Back to the course
+              </Link>
               <button className="text-button danger-text" onClick={onRemove}>
-                Remove document
+                Delete marksheet
               </button>
             </>
           )}
