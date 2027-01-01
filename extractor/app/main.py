@@ -197,7 +197,6 @@ async def validate(payload: ValidateRequest):
     return await respond(service.revalidate, payload)
 
 
-
 @app.post("/students")
 async def students(request: Request):
     async with request.form(max_files=1) as form:

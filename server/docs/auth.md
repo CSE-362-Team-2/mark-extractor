@@ -14,7 +14,7 @@ Errors always have this shape:
 | `authorize("admin")` | `403` code `240` for other roles |
 | Rate limiters | `429` code `429`, with a `Retry-After` header |
 
-Default limits per IP and minute: 5 registrations, 10 logins, 60 other auth requests, 600 document requests.
+Default limits per IP and minute: 5 registrations, 10 logins, 60 other auth requests, 600 requests for semesters, courses and documents together.
 
 ## POST /api/auth/register
 

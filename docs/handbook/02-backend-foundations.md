@@ -23,13 +23,13 @@ A URL names a resource and the HTTP method says what to do with it.
 
 | Method | Used for | Safe | Idempotent | Example |
 | :-- | :-- | :-- | :-- | :-- |
-| GET | Read | Yes | Yes | `GET /api/documents` |
-| POST | Create, or start an action | No | No | `POST /api/documents/:id/rows` |
-| PUT | Replace the whole thing | No | Yes | `PUT /api/documents/:id/columns` |
-| PATCH | Change part of it | No | Not necessarily | `PATCH /api/documents/:id/settings` |
-| DELETE | Remove | No | Yes | `DELETE /api/documents/:id` |
+| GET | Read | Yes | Yes | `GET /api/semesters` |
+| POST | Create, or start an action | No | No | `POST /api/semesters/:id/courses` |
+| PUT | Replace the whole thing | No | Yes | `PUT /api/semesters/:id/students` |
+| PATCH | Change part of it | No | Not necessarily | `PATCH /api/courses/:id` |
+| DELETE | Remove | No | Yes | `DELETE /api/semesters/:id` |
 
-*Idempotent* means that repeating the request leaves the same state. Our versions add a detail: repeating a PUT with the old version gives 409, so it cannot change anything twice.
+*Idempotent* means that repeating the request leaves the same state. Uploading the same student list twice gives the same list. Our versions add a detail for marksheets: repeating an edit with the old version gives 409, so it cannot change anything twice.
 
 | Status | We use it when |
 | :-- | :-- |
@@ -38,7 +38,7 @@ A URL names a resource and the HTTP method says what to do with it.
 | 401 | Not logged in, or the token is invalid |
 | 403 | Logged in, but not allowed (role) |
 | 404 | Not found, **or it belongs to someone else** |
-| 409 | Conflicts with the current state: stale version, still extracting, email taken |
+| 409 | Conflicts with the current state: stale version, still extracting, slot occupied, results not complete, email taken |
 | 413, 415 | File too large, wrong file type |
 | 422 | Well-formed, but the extractor cannot use it |
 | 429 | Too many requests |
@@ -61,10 +61,13 @@ app.get("/api/health", (c) => c.json({ status: "ok" }));
 // Routes
 app.route("/api/auth", authRoutes);
 
-app.use("/api/documents/*", documentsLimiter, authMiddleware);
+for (const path of ["/api/semesters", "/api/courses", "/api/documents"]) {
+  app.use(`${path}/*`, documentsLimiter, authMiddleware);
+}
+app.route("/api/semesters", semesterRoutes);
+app.route("/api/courses", courseRoutes);
 app.route("/api/documents", documentRoutes);
 app.route("/api/documents", reviewRoutes);
-app.route("/api/documents", columnRoutes);
 
 app.notFound((c) => c.json({ errCode: 404, errMsg: "Not found" }, 404));
 app.onError((error, c) => {
@@ -93,8 +96,8 @@ serve({ fetch: app.fetch, port: env.port }, (info) => {
 
 What to notice:
 
-- **Order matters.** Middleware runs in the order it is registered. `documentsLimiter` and `authMiddleware` are registered before the document routes, so no document route can forget the login check.
-- **Three route files share `/api/documents`.** Each belongs to one part of the project, and Hono tries them in order.
+- **Order matters.** Middleware runs in the order it is registered. `documentsLimiter` and `authMiddleware` are registered before the semester, course and document routes, so none of them can forget the login check.
+- **Two route files share `/api/documents`.** One handles the file and its job, the other the review. Hono tries them in order.
 - **No CORS.** The browser loads the page and the API from the same origin through Caddy (or Vite's proxy in development), so cross-origin access is never needed. Leaving it off is the safest setting.
 - **The database starts first.** If it fails, the process exits with code 1 and Docker restarts it. A server without a database would only return errors.
 
@@ -103,7 +106,7 @@ What to notice:
 ```mermaid
 flowchart LR
     R[Route] --> M[Middleware] --> C[Controller] --> O[Model] --> D[(PostgreSQL)]
-    C --> U[Utils: extractor, files, spreadsheets]
+    C --> U[Utils: extractor, files, results, workbook]
     C --> V["JSON response (the view is React)"]
 ```
 
@@ -112,7 +115,7 @@ flowchart LR
 | Route | Connect a URL to middleware and a controller | Contain logic |
 | Controller | Read input, call models and utils, choose status codes | Contain SQL |
 | Model | Run parameterised SQL | Know about HTTP requests |
-| Util | Do one technical job | Decide what the response looks like |
+| Util | Do one job, such as calculating results | Decide what the response looks like |
 
 A route file is only wiring:
 
@@ -124,7 +127,6 @@ const reviewRoutes = new Hono<AuthEnv>();
 reviewRoutes.post("/:id/rows", addRow);
 reviewRoutes.patch("/:id/rows/:rowId", updateRow);
 reviewRoutes.delete("/:id/rows/:rowId", deleteRow);
-reviewRoutes.patch("/:id/settings", updateSettings);
 reviewRoutes.post("/:id/reextract", reextract);
 
 export default reviewRoutes;
@@ -201,7 +203,8 @@ Every error has the same shape, `{ "errCode": 302, "errMsg": "…" }`. The HTTP 
 | 200–249 | Authentication |
 | 300–349 | Documents and uploads |
 | 350–399 | Review |
-| 450–499 | Columns and export |
+| 500–519 | Semesters and results |
+| 520–539 | Courses |
 | 429 | Rate limits |
 
 Models, utils and controllers throw this class:
@@ -232,7 +235,8 @@ TypeScript types do not exist at runtime. A request body is therefore `unknown` 
 [`server/src/utils/reviewInput.ts`](../../server/src/utils/reviewInput.ts)
 
 ```ts
-// Blank values are kept: the extractor reports them as missing.
+// Blank values are kept: a blank mark counts as 0 in the results, a blank roll
+// is reported by the extractor.
 export const parseRow = ({ roll, mark, reviewed = true }: Body): RowValues => {
   if (!isText(roll, 64) || !isText(mark, 64)) {
     throw new HttpError(
@@ -250,7 +254,7 @@ export const parseRow = ({ roll, mark, reviewed = true }: Body): RowValues => {
 
 Details that are easy to overlook:
 
-- A blank mark is **allowed**. It means "missing" and must not become 0.
+- A blank mark is **allowed**. It is stored as blank, and only the calculation counts it as 0. So the teacher can still see that nothing was there.
 - Text is limited in length, and characters that PostgreSQL cannot store (NUL, broken Unicode pairs) are refused with 400 instead of failing later with 500.
 - The client also checks input, but only for convenience. Anyone can send a request without our client.
 

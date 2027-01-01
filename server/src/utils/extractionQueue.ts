@@ -30,7 +30,7 @@ const extract = async (job: Job): Promise<void> => {
           absent_codes: ABSENT_CODES,
           rosters: await CourseModel.getRosters(document.course_id),
         },
-        force_ocr: document.force_ocr, 
+        force_ocr: document.force_ocr,
         password: job.password,
         signal,
       },

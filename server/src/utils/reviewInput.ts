@@ -32,7 +32,8 @@ export const parseVersion = ({ version }: Body): number => {
   return version as number;
 };
 
-// Blank values are kept: the extractor reports them as missing.
+// Blank values are kept: a blank mark counts as 0 in the results, a blank roll
+// is reported by the extractor.
 export const parseRow = ({ roll, mark, reviewed = true }: Body): RowValues => {
   if (!isText(roll, 64) || !isText(mark, 64)) {
     throw new HttpError(

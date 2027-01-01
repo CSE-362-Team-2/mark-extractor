@@ -2,17 +2,17 @@
 
 [Handbook](README.md) · Previous: [Reading a page](09-extractor-reading.md) · Next: [Frontend](11-frontend.md)
 
-Now we have words with positions. This chapter turns them into rows: `extract.py` for rolls and marks, `columns.py` for extra export columns.
+Now we have words with positions. This chapter turns them into rows. Everything is in `extract.py`.
 
 ```mermaid
 flowchart LR
-    A[Words and image] --> B[Find table lines]
+    A[Words, image, student rolls] --> B[Find table lines]
     B --> C[Find the roll column]
     C --> D[Score the marks columns]
     D --> E[Cut into rows]
-    E --> F[Read cells]
+    E --> F[Read marks cell by cell]
     F --> G[Validate]
-    G --> H[Read doubtful cells again]
+    G --> H[Read unclear rolls again]
     H --> I[Validate again]
 ```
 
@@ -46,11 +46,28 @@ The result is two lists: `xs` (vertical lines) and `ys` (horizontal lines).
 
 ## Step 2: find the roll column
 
-`detect_layout` tries in this order:
+We know which rolls to expect, because the semester has a student list. `detect_layout` tries in this order:
 
-1. **A header containing the word "roll".** The regular expression `\broll\b` requires a whole word, so "enrollment" does not match. The table lines around it give the column.
-2. **The previous page.** Later pages often have no header, so they continue with the same column.
-3. **Guess.** Numbers in the left 45% of the page are grouped by x position, and the largest group wins.
+1. **The column that contains the exam rolls of the list.** It needs at least three matches (or all students of a smaller class). The heading does not matter, so any format works.
+2. **A heading with the word "roll".** "Exam Roll" is preferred over "Class Roll". The regular expression `roll(?!ed|ment|ing)` also accepts "ExamRoll", but not "Enrolled".
+3. **The column that contains the class rolls of the list.**
+4. **The previous page.** Later pages often have no header, so they continue with the same column.
+5. **Guess.** Numbers in the left 45% of the page are grouped by x position, and the largest group wins.
+
+[`extractor/app/extract.py`](../../extractor/app/extract.py)
+
+```python
+def _roster_column(page: Page, xs: list[float], roster: list[str]) -> tuple[float, float] | None:
+    """The column that holds rolls of this list, whatever its heading says."""
+    wanted = set(roster)
+    found = [w for w in page.words if normalize(w.text) in wanted]
+    best, count = None, 0
+    for left, right in zip(xs, xs[1:]):
+        inside = len({normalize(w.text) for w in found if left <= w.cx < right})
+        if inside > count:
+            best, count = (left, right), inside
+    return best if count >= min(3, len(wanted)) else None
+```
 
 If all fail, the page gets a warning and the user draws the columns by hand.
 
@@ -98,7 +115,9 @@ Header words have weights, for example `total` +5, `marks` +4, `mark` +3, `grade
 
 The best column is used. Up to six are stored as `mark_candidates`, so the user can switch with one click. A wrong guess is therefore cheap to correct.
 
-The maximum comes from the header too: `Total (40)` or `(40 Marks)` gives 40.
+Columns left of the rolls are never used, so a serial number cannot win. An examiner's sheet has 15 question columns and a total: `total` in the heading and the position on the right decide for the total.
+
+A maximum in the header, such as `Total (40)`, is read too, but the maximum of the slot has priority.
 
 **Is this machine learning?** The OCR is. This scoring is not: it is a set of rules with weights we chose. The advantage is that every decision can be explained and changed, and it needs no training data. The disadvantage is that unusual headers may need a new keyword.
 
@@ -154,44 +173,49 @@ A row is kept if it has a mark or a name, even when the roll could not be read. 
 
 The **confidence** of a row is the lower one of roll and mark, because a row is only as reliable as its weakest part.
 
-## Step 5: validate
+## Step 5: read the marks cell by cell
+
+On scans, `read_marks` reads each marks cell again by itself. `_ink` prepares the cell, because anything that is not writing confuses the model:
+
+1. Cut out the cell and find the dark pixels, compared with the paper around them.
+2. Group them into connected shapes.
+3. Remove shapes that are long, thin and at the edge: these are the table lines. A digit that touches a line is cut free.
+4. If almost nothing is left, or only a dash, the cell is **blank**, and the model is not asked. It would invent something.
+5. Crop closely around the writing.
+
+Then the model reads it, and `_as_mark` translates letters that stand for digits: `O` becomes 0, `l` becomes 1, `S` becomes 5.
+
+**Is that not guessing?** Yes, and it is allowed only here, because a marks cell can contain nothing but a number or a code for absent. The first reading stays in `raw_mark`, and the row must be confirmed anyway.
+
+If the page reading and the cell reading are both usable but **different**, at least one is wrong. The new one is used, and the confidence is lowered to at most 0.5, so the row appears under "Low confidence".
+
+A PDF with real text is included when a marks cell has ink but no text. That is a form that was filled in by hand.
+
+## Step 6: validate
 
 [`extractor/app/extract.py`](../../extractor/app/extract.py)
 
 ```python
 def validate(document: Document) -> None:
     counts = Counter(row.roll for row in document.records if valid_roll(row.roll))
+    roster = _roster(document)
     for row in document.records:
         row.issues = []
         if not valid_roll(row.roll):
             row.issues.append("Missing roll" if not row.roll else "Roll must contain digits only")
         elif counts[row.roll] > 1:
             row.issues.append("Duplicate roll")
-        raw_mark = normalize(row.mark)
-        value = number(raw_mark)
-        fraction = _fraction(raw_mark) if document.allow_fractions else None
-        if not raw_mark:
-            row.issues.append("Missing mark")
-        elif _absent(document, raw_mark):
-            pass
-        elif re.fullmatch(r"[-–—]+", raw_mark):
-            row.issues.append("Missing mark")
-        elif value is None and fraction is None:
-            row.issues.append("Mark is not a number")
-        elif fraction is not None:
-            numerator, denominator = fraction
-            maximum = document.max_mark if document.max_mark is not None else row.max_mark
-            if denominator <= 0:
-                row.issues.append("Fraction denominator must be positive")
-            elif numerator > denominator:
-                row.issues.append("Fraction exceeds its total")
-            if maximum is not None and (numerator > Decimal(str(maximum)) or denominator > Decimal(str(maximum))):
-                row.issues.append(f"Mark exceeds {maximum:g}")
-        elif value < 0:
-            row.issues.append("Negative mark")
-        else:
-            maximum = document.max_mark if document.max_mark is not None else row.max_mark
-            if maximum is not None and value > Decimal(str(maximum)):
+        elif roster and row.roll not in roster:
+            row.issues.append("Roll is not in the student list")
+        mark = normalize(row.mark)
+        value, maximum = number(mark), _maximum(document, row)
+        # A blank mark is allowed: it counts as 0 in the results.
+        if mark and not re.fullmatch(r"[-–—]+", mark) and not _absent(document, mark):
+            if value is None:
+                row.issues.append("Mark is not a number")
+            elif value < 0:
+                row.issues.append("Negative mark")
+            elif maximum is not None and value > Decimal(str(maximum)):
                 row.issues.append(f"Mark exceeds {maximum:g}")
         if row.method == "Local OCR" and not row.reviewed:
             row.issues.append("Verify OCR reading")
@@ -199,27 +223,31 @@ def validate(document: Document) -> None:
 
 | Issue | When |
 | :-- | :-- |
-| Missing roll, Missing mark | Empty, or only dashes for a mark |
+| Missing roll | Empty |
 | Roll must contain digits only | Anything but 1 to 16 digits |
 | Duplicate roll | The same roll twice in the document. **All** affected rows get it |
-| Mark is not a number | Not a number, fraction or absent code |
+| Roll is not in the student list | No student of this semester has it |
+| Mark is not a number | Not a number, blank, dash or absent code |
 | Negative mark, Mark exceeds 40 | Outside the allowed range |
-| Fraction … | `16/15`, or a total of 0 |
 | Verify OCR reading | Read by OCR and not yet confirmed |
 
 - **Confirming a row removes only the last issue.** A real problem such as a duplicate stays until the values change.
-- The maximum in the settings overrides the one from the header.
+- **A blank mark is not an issue**, because it counts as 0. The course page lists these students instead.
+- **`_roster`** picks the list that matches more rolls of this sheet: exam rolls or class rolls.
+- **The student list catches what digits cannot.** If 1003 is misread as 1008, it is a valid number but probably a duplicate. If it is read as 1903, it is not in the list.
 - `Counter` counts all rolls once, so the check needs one pass instead of comparing every pair.
 - **`Decimal`, not `float`:** in binary floating point, `0.1 + 0.2` is `0.30000000000000004`. For comparing marks we want exact decimal numbers.
-- `normalize` converts Bengali digits and the typographic minus sign. It never guesses: `1O` with the letter O stays as it is and gets an issue. Silently changing it to 10 might be wrong.
+- `normalize` converts Bengali digits and the typographic minus sign. It never guesses: a roll `1O03` with the letter O gets an issue.
 
 **Why are these rules only in Python?** The first extraction needs them, and so does every edit. A copy in TypeScript would drift apart over time. So the server asks `/validate`, at the cost of one internal request per edit.
 
-## Step 6: read doubtful cells again
+## Step 7: read unclear rolls again
 
-`refine_low_confidence` looks at OCR rows with a confidence below 0.7 or with a suspicious value (not a number, above the maximum, a roll that is not digits). It cuts out the single cell, enlarges it three times and runs OCR on it alone.
+`refine_rolls` looks at OCR rows with a low confidence or a suspicious roll. It cuts out the roll, enlarges it three times and runs OCR on it alone.
 
-The new reading is accepted only if it is valid and either the old one was unusable or suspicious, or the new confidence is clearly better (by 0.08). The first reading stays in `raw_roll` and `raw_mark`. At most 60 cells are read again, so a terrible scan cannot take forever.
+The new reading is accepted only if it is a valid roll, and if it is in the student list. A roll that is already in the list is never changed. At most 60 cells are read again, so a terrible scan cannot take forever.
+
+**Why not simply choose the most similar roll of the list?** Because 1003 and 1008 are equally similar to 100?. A wrong guess would give a mark to the wrong student without any warning.
 
 ## Worked example
 
@@ -233,35 +261,7 @@ Row 3 of the sample has no quiz mark. These are the real positions:
 6. The centre of `1003` is in the roll column, and `22` is in the marks column. The quiz column (0.554 to 0.705) is empty.
 7. Result: `{"id": "p1-r3", "roll": "1003", "mark": "22", "max_mark": 40, "issues": []}`
 
-If a user now chooses the quiz column instead, row 3 gets an empty mark and "Missing mark", and row 4 still gets its own 9.
-
-## Extra columns for the export
-
-`discover_columns` uses the same vertical lines. The name of each column is the text between its lines in the header. If at least 80% of the first 20 values are numbers, its type is number, except when the heading says roll, name, id or number.
-
-To read a cell, the column's region is combined with the row's box:
-
-[`extractor/app/columns.py`](../../extractor/app/columns.py)
-
-```python
-def cell_value(document: Document, row: Record, column: ExportColumn, *, original=False) -> str:
-    if column.source == "roll":
-        return row.raw_roll if original else row.roll
-    if column.source == "mark":
-        return row.raw_mark if original else row.mark
-    if row.method == "Manual":
-        return ""
-    page = document.pages[row.page - 1]
-    region = region_for(column, page)
-    if region is None:
-        return ""
-    top, bottom = max(row.box[1], region[1]), min(row.box[3], region[3])
-    if top >= bottom:
-        return ""
-    return read_cell(page, (region[0], top, region[2], bottom), column.kind)
-```
-
-The row's box was fixed in step 4. So extra columns follow the same rows, and a blank cell is blank here too. Manual rows have no place on the page, so their extra cells are empty.
+If a user now chooses the quiz column instead, row 3 gets an empty mark, and row 4 still gets its own 9.
 
 ## Complexity
 
@@ -272,6 +272,7 @@ For *n* words and *r* rows on a page:
 | Table lines | Proportional to the number of pixels |
 | Grouping words | O(n log n), sorting |
 | Filling rows | O(r × n), each row looks through the words |
+| Reading marks cells | One run of the recognition model per row with writing |
 | Validation | O(r) |
 
 With about 90 words and 12 rows, everything after reading took 0.1 seconds, most of it for the image work. The OCR is the slow part, not our algorithm. Sorting the words and moving through them once would make step 4 faster, but it would not be noticeable.
@@ -280,5 +281,5 @@ With about 90 words and 12 rows, everything after reading took 0.1 seconds, most
 
 - The table needs a roll column on the left of the marks column.
 - Merged cells and several tables on a page are not understood.
-- Headers are recognised in English only.
+- Headers are recognised in English only. With a student list, the roll column is found without one.
 - The weights and limits were chosen by trying examples. A labelled set of real marksheets would allow us to measure and tune them.

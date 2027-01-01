@@ -9,7 +9,7 @@ The browser app uses these projects. Their licence files are included in the npm
 
 ## Magic UI
 
-`BorderBeam.jsx` and `NumberTicker.jsx` in `src/components/fx/` are adapted from [Magic UI](https://github.com/magicuidesign/magicui):
+`BorderBeam.jsx` in `src/components/fx/` is adapted from [Magic UI](https://github.com/magicuidesign/magicui):
 
 ```
 MIT License

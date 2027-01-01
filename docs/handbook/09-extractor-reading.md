@@ -2,11 +2,12 @@
 
 [Handbook](README.md) · Previous: [The service](08-extractor-service.md) · Next: [Finding rolls and marks](10-extractor-algorithm.md)
 
-The goal of this step is the same for every file: a list of **words with positions**, plus an image of the page. Everything after it works identically for PDFs and photos.
+The goal of this step is the same for every file: a list of **words with positions**, plus an image of the page. Everything after it works identically for spreadsheets, PDFs and photos.
 
 ```mermaid
 flowchart TD
-    F[File] --> Q{PDF?}
+    F[File] -->|.xlsx, .csv| Z[Draw the cells as a table] --> W
+    F --> Q{PDF?}
     Q -->|yes| T[Read the text with positions]
     T --> U{Text usable?}
     U -->|yes| W[Words]
@@ -20,6 +21,41 @@ flowchart TD
     L -->|yes| X[Try 90, 180, 270 degrees] --> W
     L -->|no| W
 ```
+
+## Spreadsheets become pages
+
+Excel and CSV files already have rows and cells, so they could take a shortcut. We draw them as a page instead: a table with black lines, and one word for each cell.
+
+[`extractor/app/spreadsheet.py`](../../extractor/app/spreadsheet.py)
+
+```python
+for row, cells, row_height in zip(rows, lines, heights):
+    x = MARGIN
+    for text, cell, column in zip(row, cells, widths):
+        draw.rectangle((x, y, x + column, y + row_height), outline="black")
+        if text:
+            top = y + (row_height - 18 * len(cell)) / 2
+            for index, line in enumerate(cell):
+                left = x + max(4, (column - draw.textlength(line, font)) / 2)
+                draw.text((left, top + 18 * index), line, font=font, fill="black")
+            # The word keeps the whole value, even when the drawing is cut.
+            words.append(Word(text, ((x + 2) / width, (y + 2) / height,
+                                     (x + column - 2) / width, (y + row_height - 2) / height)))
+        x += column
+    y += row_height
+```
+
+- **One path for everything.** Column search, review, re-extraction and the picture beside each row work without special cases.
+- **Nothing is recognised by OCR.** The word gets the exact value of the cell, even if the drawing has to cut a long text.
+- 40 rows make one page, and a file may have 2000 rows.
+
+Details that matter with real files:
+
+- The first visible sheet with a roll heading is used, and a warning names it if there are others.
+- Excel stores a formula with its last result. Some programs save no result, so those cells look blank. We warn about it, because a blank mark would count as 0.
+- An `.xlsx` file is a ZIP archive. We check the unpacked size first, since a few kilobytes can unpack to gigabytes (a **zip bomb**).
+
+The **student list** is read by `read_students` in the same file. It finds the columns by their headings, and refuses a list with a missing or repeated exam roll. Everything else depends on this list, so a mistake has to stop here.
 
 ## Why the text of a PDF is not simply copied
 
@@ -141,7 +177,8 @@ The applied steps are stored as `notes`, for example "deskewed 1.5°". The corre
 def recognize(self, image: Image.Image) -> list[Word]:
     self.load()
     # RapidOCR expects OpenCV's BGR order for ndarray inputs.
-    result = self._engine(np.asarray(image.convert("RGB"))[:, :, ::-1].copy())
+    result = self._engine(np.asarray(image.convert("RGB"))[:, :, ::-1].copy(),
+                          use_det=True, use_cls=True, use_rec=True)
     if result.boxes is None or result.txts is None:
         return []
     width, height = image.size
@@ -164,13 +201,43 @@ def recognize(self, image: Image.Image) -> list[Word]:
 
 **A real example:** on our sample scan, all 12 pairs of roll and mark were right, but the header "SL" was read as "7S". It did no harm, because that column is not used, and the heading can be renamed.
 
+## Handwritten marks
+
+The model is made for printed lines, but it also knows digits. Its weak point is the **detection**: a single handwritten `7` in a large cell is often not seen as text at all. We do not need detection, though. After finding the table, we know where every mark is. So each marks cell is cut out and goes straight to the recognition model:
+
+[`extractor/app/ocr.py`](../../extractor/app/ocr.py)
+
+```python
+def read_cell(self, image: Image.Image) -> tuple[str, float]:
+    """Read one table cell. Text detection often misses a single handwritten
+    digit, so the whole crop goes straight to the recognition model."""
+    self.load()
+    result = self._engine(np.asarray(image.convert("RGB"))[:, :, ::-1].copy(),
+                          use_det=False, use_cls=False, use_rec=True)
+    if not result.txts:
+        return "", 0.0
+    return result.txts[0].strip(), float(result.scores[0])
+```
+
+What we measured with artificial sheets, made from a public collection of handwritten digits (MNIST):
+
+| Method | Result |
+| :-- | :-- |
+| Reading the whole page, 30 single digits | About 50% |
+| Reading cell by cell, 300 single digits | 90% (269) |
+| The complete program with all steps of [chapter 10](10-extractor-algorithm.md#step-5-read-the-marks-cell-by-cell), 180 marks | 97% (174) |
+
+These digits are cleaner than a tired examiner's. We had no real sheets to measure, so the honest statement is: it saves typing, and **every** row must be compared with the original.
+
+**Why not a cloud service that reads handwriting better?** Names, rolls and marks would leave our computer. We decided against that.
+
 ## Resolution
 
 PDF pages are rendered at **200 DPI**, at most 3000 pixels on the longer side. An A4 page becomes 1654 × 2339 pixels. At lower resolutions the decimal point in `18.5` can disappear. Higher ones take more time and memory. Uploaded images are limited to 3000 pixels too.
 
 ## Limits we know about
 
-- Handwriting is not supported. The models are made for printed text.
+- Handwritten **marks** are read, but not reliably, and we have not measured real sheets. Handwritten rolls are not supported: print the template, which already contains them.
 - One table per page. Two tables side by side confuse the column search.
 - Curved pages, for example from a book, are not flattened.
 - Bengali digits in PDF text are converted. OCR of Bengali images has not been tested.

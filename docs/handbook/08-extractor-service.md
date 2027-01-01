@@ -1,6 +1,6 @@
 # 8. Extractor: the service
 
-[Handbook](README.md) · Previous: [Spreadsheet export](07-export.md) · Next: [Reading a page](09-extractor-reading.md)
+[Handbook](README.md) · Previous: [Results and workbook](07-results.md) · Next: [Reading a page](09-extractor-reading.md)
 
 ## What it is
 
@@ -11,8 +11,8 @@ A small **FastAPI** application inside the Docker network. It receives a file or
 | HTTP | `main.py` | Requests, threads, streaming, error responses |
 | Shapes | `schemas.py`, `models.py` | What a request must contain |
 | Use cases | `service.py` | What each endpoint does, without HTTP |
-| Reading | `document.py`, `preprocess.py`, `ocr.py` | File to words with positions |
-| Understanding | `extract.py`, `columns.py` | Words to rows, marks and columns |
+| Reading | `document.py`, `spreadsheet.py`, `preprocess.py`, `ocr.py` | File to words with positions |
+| Understanding | `extract.py` | Words to rolls and marks |
 
 `service.py` knows nothing about HTTP, so it can be tested without a server.
 
@@ -21,9 +21,8 @@ A small **FastAPI** application inside the Docker network. It receives a file or
 | `GET /health` | Docker's health check | No |
 | `POST /extract` | The job queue after an upload | Yes |
 | `POST /reextract` | Changing columns in the review | Yes, it may use OCR |
-| `POST /validate` | Every row or setting change | No |
-| `POST /columns/discover` | Opening the spreadsheet builder | Medium |
-| `POST /columns/table` | Preview, save and download | No |
+| `POST /validate` | Every row change, and a new student list | No |
+| `POST /students` | Creating a semester or replacing its list | No |
 
 ## Theory: async, threads and the GIL
 
@@ -50,7 +49,7 @@ Body = TypeVar("Body", bound=BaseModel)
 | :-- | :-- |
 | Receiving requests, sending lines | Event loop |
 | `/extract`, `/reextract` | `engine`, exactly **one** worker thread |
-| `/validate`, `/columns/*` | FastAPI's general thread pool |
+| `/validate`, `/students` | FastAPI's general thread pool |
 
 **Why one worker?** PDFium is not thread-safe: using it from two threads at once can crash. OCR also uses several cores by itself. One worker makes both safe and predictable.
 
@@ -90,6 +89,8 @@ Pydantic checks types and converts JSON to Python objects. `Literal` allows only
 
 The server has already checked this. We check again, because the extractor should not crash on bad input, whoever sends it.
 
+`ValidationSettings` are part of every request that checks rows: the maximum mark, the codes for absent, and the **rosters**, two lists with the exam rolls and class rolls of the semester. The extractor keeps none of them.
+
 Error messages name the field but never repeat the input, since it could contain a PDF password.
 
 ## Streaming the result
@@ -113,8 +114,8 @@ A real answer to `POST /extract`, shortened:
 [`extractor/app/main.py`](../../extractor/app/main.py)
 
 ```python
-async def extraction_lines(request: Request, data: bytes, suffix: str, force_ocr: bool,
-                           password: str | None) -> AsyncIterator[str]:
+async def extraction_lines(request: Request, data: bytes, suffix: str, settings: ValidationSettings,
+                           force_ocr: bool, password: str | None) -> AsyncIterator[str]:
     loop = asyncio.get_running_loop()
     lines: asyncio.Queue[str | None] = asyncio.Queue(maxsize=1)
     cancel = Event()
@@ -132,7 +133,7 @@ async def extraction_lines(request: Request, data: bytes, suffix: str, force_ocr
 
     def work() -> None:
         try:
-            service.extract(data, suffix, force_ocr=force_ocr, password=password, ocr=ocr, cancel=cancel,
+            service.extract(data, suffix, settings, force_ocr=force_ocr, password=password, ocr=ocr, cancel=cancel,
                             emit=lambda event: send(json.dumps(event, ensure_ascii=False) + "\n"))
             send(None)
         except Cancelled:
@@ -184,7 +185,7 @@ The page that is currently being read is finished first. To the user the cancel 
 [`extractor/app/service.py`](../../extractor/app/service.py)
 
 ```python
-def extract(data: bytes, suffix: str, *, force_ocr: bool, password: str | None,
+def extract(data: bytes, suffix: str, settings: ValidationSettings, *, force_ocr: bool, password: str | None,
             ocr: LocalOCR, cancel: Event, emit: Emit) -> None:
     """Emit progress, then every page, then the result, or one error."""
     def progress(message: str) -> None:
@@ -198,6 +199,7 @@ def extract(data: bytes, suffix: str, *, force_ocr: bool, password: str | None,
             source.write_bytes(data)
             document = open_document(source, force_ocr=force_ocr, password=password, cancel=cancel,
                                      max_pages=MAX_PAGES, progress=progress, ocr=ocr)
+        apply_settings(document, settings)
         progress("Pairing rolls and marks by row…")
         extract_document(document, ocr=ocr, cancel=cancel)
         if not document.records and any(page.method == "PDF text" for page in document.pages):

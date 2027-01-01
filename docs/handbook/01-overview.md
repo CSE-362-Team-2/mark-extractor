@@ -4,12 +4,12 @@
 
 ## The problem
 
-Copying marks by hand is slow, and a single skipped cell can shift every later mark to the wrong student. So the project has two goals, in this order:
+The result of one semester combines dozens of marksheets: a tutorial sheet and two or three examiners for each theory course, two sheets for each lab, and a viva. Copying them by hand is slow, and a single skipped cell can shift every later mark to the wrong student. So the project has two goals, in this order:
 
 1. **Never give a mark to the wrong student.** A missing value must stay missing in its own row.
-2. **Save typing.** Read as much as possible automatically and ask a person about the rest.
+2. **Save work.** Read and calculate as much as possible automatically, and ask a person about the rest.
 
-The first goal explains many decisions: rows are found by position on the page, blank cells stay blank, original readings are kept, and every OCR row needs a human check.
+The first goal explains many decisions: rows are found by position on the page, blank cells stay blank, rolls are compared with the student list, original readings are kept, and every OCR row needs a human check. The final workbook stays locked until nothing is open.
 
 ## The parts
 
@@ -27,9 +27,9 @@ flowchart LR
 | :-- | :-- | :-- |
 | **client** | Showing data, collecting input | Security. Every rule is checked again on the server |
 | **Caddy** | One public address, HTTPS in production, routing | Business logic |
-| **server** | Accounts, permissions, database, files, jobs, exports | Reading documents, validation rules for marks |
+| **server** | Accounts, permissions, database, files, jobs, calculating results, Excel files | Reading documents, validation of rows |
 | **extractor** | Reading pages, finding columns, validating marks | Users, storage. It forgets everything after a request |
-| **db** | Users, documents, pages, rows | Files. Those are on disk |
+| **db** | Users, semesters, students, courses, marksheets, rows | Files. Those are on disk |
 
 ## Why this architecture
 
@@ -37,13 +37,13 @@ flowchart LR
 
 **Why two backend languages?** Our course structure uses Hono, TypeScript and PostgreSQL, and that covers everything a normal web backend does. Reading PDFs and scans needs PDFium, OpenCV and OCR models, which Python supports best. We kept one responsibility per service instead of forcing one language to do both.
 
-**Is that microservices?** Partly. It is one main backend plus one helper service. We separated the only part with very different needs: heavy CPU work, large native libraries and its own runtime. Splitting users, documents and exports into more services would add network failures without a benefit at this size.
+**Is that microservices?** Partly. It is one main backend plus one helper service. We separated the only part with very different needs: heavy CPU work, large native libraries and its own runtime. Splitting users, semesters and results into more services would add network failures without a benefit at this size.
 
 **Why is the extractor stateless?** Everything it needs arrives in the request and everything it produces goes back in the response. So there is one source of truth, PostgreSQL. The extractor can crash, restart or be replaced without losing data, and it never has to know who the user is.
 
 **Why does the browser never call the extractor directly?** It has no login. The server checks who is asking and whether the document is theirs, then calls it over the private Docker network.
 
-**Why PostgreSQL?** The data is relational: users own documents, documents have pages and rows. We need foreign keys, transactions and row locks. `JSONB` columns cover the few parts with a flexible shape. See [chapter 3](03-database.md).
+**Why PostgreSQL?** The data is relational: users own semesters, semesters have students and courses, courses have marksheets, and those have pages and rows. We need foreign keys, transactions and row locks. `JSONB` columns cover the few parts with a flexible shape. See [chapter 3](03-database.md).
 
 ## Folder structure
 
@@ -55,20 +55,34 @@ server/src/
   controllers/   read and check the request, choose the response
   models/        every SQL query
   middleware/    login check, roles, rate limits, upload limit
-  utils/         JWT, files, extractor client, job queue, spreadsheets
+  utils/         JWT, files, extractor client, job queue, results, workbook
   types/         TypeScript types
   config/        environment variables, database connection and tables
 extractor/app/
   main.py        HTTP endpoints, threads, streaming
   service.py     what each endpoint does, without HTTP
+  spreadsheet.py Excel and CSV files, student lists
   document.py    opening PDFs and images, PDF text
   preprocess.py  straightening and cleaning images
   ocr.py         the OCR engine
   extract.py     finding columns and rows, validation
-  columns.py     extra columns for the export
 ```
 
-## The life of a document
+## How the data fits together
+
+```mermaid
+flowchart TD
+    U[Teacher] --> S["Semester<br/>batch 53, 3rd year 1st semester, 2025"]
+    S --> L[Student list]
+    S --> C1["CSE-301, theory"] & C2["CSE-304, lab"] & C3["CSE-300, viva"]
+    C1 --> T[tutorial] & E1[examiner1] & E2[examiner2] & E3["examiner3, if needed"]
+    C2 --> T2[tutorial] & F[final]
+    C3 --> V[viva]
+```
+
+Each place for a marksheet is called a **slot**. It holds at most one file. Totals and the CGPA are not stored: they are calculated from the rows whenever they are shown, so they cannot be out of date.
+
+## The life of a marksheet
 
 ```mermaid
 sequenceDiagram
@@ -76,11 +90,11 @@ sequenceDiagram
     participant S as server
     participant D as PostgreSQL
     participant X as extractor
-    T->>S: POST /api/documents (file)
+    T->>S: POST /api/courses/:id/documents/tutorial (file)
     S->>S: check type, size, content
     S->>D: insert document, status "queued"
     S-->>T: 202 Accepted
-    S->>X: POST /extract
+    S->>X: POST /extract (file, maximum mark, student rolls)
     loop NDJSON lines
         X-->>S: progress, pages, result
         S->>D: update progress
@@ -91,8 +105,10 @@ sequenceDiagram
     T->>S: PATCH row (version 1)
     S->>X: POST /validate (all rows)
     S->>D: lock, compare version, save, version 2
-    T->>S: PUT columns, then GET export/xlsx
-    S-->>T: Excel file
+    T->>S: GET /api/semesters/:id/results
+    S-->>T: totals, CGPA, open points
+    T->>S: GET /api/semesters/:id/export
+    S-->>T: Excel workbook
 ```
 
 Upload answers with **202 Accepted**, not 201, because the work is not finished yet. OCR of many pages can take far longer than a browser request should stay open.
@@ -107,7 +123,7 @@ The request `PATCH /api/documents/:id/rows/p1-r3` with `{ "version": 4, "roll": 
 4. **`authMiddleware`** verifies the JWT and stores the user in the context.
 5. **`reviewRoutes`** matches the URL and calls `updateRow`.
 6. **The controller** checks the body, then loads the document with `WHERE id = $1 AND user_id = $2`. Someone else's document gives 404.
-7. It changes the row in memory and sends all rows to the extractor's `/validate`, because this edit may create or remove a duplicate elsewhere.
+7. It changes the row in memory and sends all rows to the extractor's `/validate`, because this edit may create or remove a duplicate elsewhere. The maximum mark and the student rolls go with them.
 8. **The model** opens a transaction, locks the document, checks that the version is still 4, saves the rows, sets version 5 and commits.
 9. The controller returns the updated document, and React redraws the page.
 

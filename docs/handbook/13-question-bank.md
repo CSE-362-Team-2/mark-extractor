@@ -4,15 +4,15 @@
 
 Short answers to say aloud. The links lead to the full explanation. If you do not know something, say so and show where you would look: that is better than guessing.
 
-**Contents:** [General](#general) · [Backend](#backend) · [Database](#database) · [Security](#security) · [Uploads and jobs](#uploads-and-jobs) · [Concurrency](#concurrency) · [Extractor](#extractor) · [Export](#export) · [Frontend](#frontend) · [Testing and deployment](#testing-and-deployment) · [What if](#what-if) · [Weaknesses](#weaknesses) · [Live changes](#live-changes) · [Where is it](#where-is-it)
+**Contents:** [General](#general) · [Backend](#backend) · [Database](#database) · [Security](#security) · [Uploads and jobs](#uploads-and-jobs) · [Concurrency](#concurrency) · [Extractor](#extractor) · [Results](#results) · [Frontend](#frontend) · [Testing and deployment](#testing-and-deployment) · [What if](#what-if) · [Weaknesses](#weaknesses) · [Live changes](#live-changes) · [Where is it](#where-is-it)
 
 ## General
 
 **What does your project do?**
-It reads students' rolls and marks from PDFs, scans and photos, helps a teacher check them, and exports Excel or CSV.
+It prepares the results of a semester. It reads the marksheets of every course, helps a teacher check them, works out totals and CGPA, and creates the result workbook.
 
 **Who is it for, and what is special about it?**
-For teachers who retype marksheets. It does not just run OCR: it keeps each value with its student, shows the original beside it, and points out what needs checking.
+For teachers who put together results from many marksheets. It does not just run OCR: it compares every roll with the student list, shows the original beside each value, and does not give out a result while something is open.
 
 **Does it replace the teacher's check?**
 No. It reduces typing and directs attention. Every OCR row must be confirmed by a person.
@@ -27,7 +27,7 @@ The best libraries for PDF, image processing and OCR are there. Accounts, data a
 Choose one that you can explain, for example: keeping blank cells in their row, streaming from a worker thread, or preventing lost updates.
 
 **How did you divide the work?**
-Four parts, four pull requests: foundation, extraction and upload, review, export. We agreed on the tables and API shapes first. [Chapter 12](12-testing-and-devops.md#how-we-worked)
+Four parts, four pull requests: foundation, extraction and upload, review, export. We agreed on the tables and API shapes first. Semesters and results were added afterwards. [Chapter 12](12-testing-and-devops.md#how-we-worked)
 
 ## Backend
 
@@ -59,7 +59,7 @@ Types exist only while compiling. A request can contain anything.
 401: we do not know who you are. 403: we know, but you may not.
 
 **PUT or PATCH?**
-PUT replaces everything, like the export plan. PATCH changes parts, like the settings.
+PUT replaces everything, like the student list. PATCH changes an existing thing, like the roll of a row.
 
 **How do you handle errors?**
 Known problems throw `HttpError` with a status and code. One central handler makes the JSON. Unknown errors are logged and give a general 500. [Chapter 2](02-backend-foundations.md#errors)
@@ -70,22 +70,25 @@ We follow the course structure, and we can explain each query. The cost is more 
 ## Database
 
 **Why PostgreSQL and not MongoDB?**
-Users, documents, pages and rows are related. We need foreign keys, transactions and row locks. JSONB covers the flexible parts.
+Users, semesters, students, courses and marksheets are related. We need foreign keys, transactions and row locks. JSONB covers the flexible parts.
 
 **Why are marks stored as text?**
-They may be blank, `AB` or `12/15`, and a wrong OCR reading must be kept. Rolls would lose leading zeros. [Chapter 3](03-database.md#why-the-columns-look-like-this)
+They may be blank or `AB`, and a wrong OCR reading must be kept. Rolls would lose leading zeros. [Chapter 3](03-database.md#why-the-columns-look-like-this)
 
 **Is your database normalised?**
 Yes, up to third normal form, except for JSONB columns that are always used as a whole.
 
-**What happens to the rows when a document is deleted?**
-`ON DELETE CASCADE` deletes them. The server then removes the files.
+**What happens when a semester is deleted?**
+`ON DELETE CASCADE` deletes its students, courses, marksheets and rows. The server then removes the files.
+
+**Why don't you store the CGPA?**
+It follows from the marks. A stored copy could be out of date after an edit. [Chapter 3](03-database.md#why-the-columns-look-like-this)
 
 **What is a transaction, and where do you use one?**
 Several statements that succeed or fail together. We use one for every edit and when an extraction is saved.
 
 **What is an index?**
-A sorted structure for finding rows quickly. We added one for a user's documents by date. Primary keys have one automatically.
+A sorted structure for finding rows quickly. We added one for a user's semesters by date. Primary keys have one automatically.
 
 **What is a connection pool?**
 A set of open connections that are reused, because opening one is slow.
@@ -139,6 +142,9 @@ Not for reading it. OCR runs on our server with models that are part of the imag
 **Why does an upload return 202?**
 The file was accepted, but reading it has not finished.
 
+**What if someone uploads a second file for the same examiner?**
+The server answers 409 until the user confirms the replacement. A `UNIQUE` constraint guarantees one file per slot.
+
 **How do you know that a file is really a PDF?**
 We check the extension and the first bytes. The extractor then opens it.
 
@@ -172,7 +178,7 @@ Nobody is blocked while editing. When saving, a version number shows whether som
 Two requests could check the version at the same moment. The lock makes them go one after the other.
 
 **What is a race condition?**
-The result depends on which of two actions happens to finish first. Examples here: two saves, cancel against result, and old preview answers.
+The result depends on which of two actions happens to finish first. Examples here: two saves, two uploads to one slot, and cancel against result.
 
 **Why not call the extractor inside the transaction?**
 A slow service would hold the lock and a connection.
@@ -183,10 +189,13 @@ Yes. Five and six simultaneous saves: exactly one succeeded each time.
 ## Extractor
 
 **Explain the extraction in a few sentences.**
-We get words with positions from the PDF or from OCR. We find the table lines, the roll column and the best marks column. Each row takes the words inside its own area. Then we validate. [Chapter 10](10-extractor-algorithm.md)
+We get words with positions from the PDF or from OCR. We find the table lines, the roll column and the best marks column. Each row takes the words inside its own area. On scans, every marks cell is read again alone. Then we validate. [Chapter 10](10-extractor-algorithm.md)
 
 **What if a mark is blank?**
-That row gets an empty mark and "Missing mark". Other rows are not affected, because we go by position.
+That row gets an empty mark. Other rows are not affected, because we go by position. In the result it counts as 0, and the course page names the student.
+
+**How do you find the roll column in any format?**
+We know the students of the semester. The column that contains their rolls is the roll column, whatever its heading says.
 
 **How do you find the right marks column?**
 By a score from header words, the number and share of numbers, and position. The user can change it.
@@ -195,7 +204,7 @@ By a score from header words, the number and share of numbers, and position. The
 Words at the same height form a row, and columns are formed from groups of numbers.
 
 **What if there is no header?**
-The layout of the previous page is used. On the first page, we look for a group of numbers on the left.
+The student list still finds the roll column. Otherwise, the layout of the previous page is used. On the first page, we look for a group of numbers on the left.
 
 **How does OCR work?**
 One model finds text areas, one checks whether they are upside down, one reads the characters and gives a confidence.
@@ -204,10 +213,13 @@ One model finds text areas, one checks whether they are upside down, one reads t
 No. The OCR models are ready-made. Finding the table, assigning values and validating them is our own code.
 
 **How accurate is it?**
-On our generated samples, all 12 pairs were right, both as PDF and as a scan. We have not measured real photos, so we cannot give a percentage. That is why people check the rows.
+Excel and PDF text are exact. On our printed sample scan, all 12 pairs were right. On artificial sheets with handwritten digits, 174 of 180 marks were right. We have not measured real sheets, so we cannot promise a percentage. That is why people check every scanned row.
 
 **What about handwriting?**
-Not supported.
+Handwritten marks are read cell by cell. It works often, not always, so each one must be confirmed. Rolls should be printed, and our templates contain them. [Chapter 9](09-extractor-reading.md#handwritten-marks)
+
+**Why do you read Excel files by drawing them?**
+Then search, review and re-extraction work the same for every file. The values come from the cells, not from OCR.
 
 **How do you straighten a crooked scan?**
 The Hough transform finds the table lines, and we rotate by the median of their angles.
@@ -227,22 +239,37 @@ Each line is complete JSON, so progress can be shown before the end.
 **Why `Decimal`?**
 Decimal fractions are exact. Binary floating point is not.
 
-## Export
+## Results
 
-**How do you make sure the file matches the preview?**
-Both come from the same function, and the download requires the saved version.
+**When is a 3rd examiner needed?**
+When the first two differ by more than 12 of the 60 marks, which is 20%. Exactly 12 is not enough. [Chapter 7](07-results.md#the-3rd-examiner)
+
+**Which marks count then?**
+The 3rd and the closer one of the other two. If both are equally close, the greater one.
+
+**What if the 3rd mark is missing?**
+The course stays open. It never counts as 0.
+
+**How is the CGPA calculated?**
+Each total gives a grade point. The points are averaged, weighted by credit, and rounded to two decimals.
+
+**Is 79.5 rounded to 80?**
+No. It gives 3.75, as in the department's workbook.
+
+**Can a result be downloaded too early?**
+No. The server answers 409 while anything is open. The disabled button is only the friendly version of that.
+
+**Why formulas in the workbook?**
+So that people can follow each number, and a later correction updates the rest.
+
+**How do you know that the formulas and your code agree?**
+LibreOffice recalculated the complete demo workbook, and every cell was the same.
 
 **How do leading zeros survive?**
-Text columns are written as text cells.
-
-**Why does a changed name not change the original?**
-It is stored as an override. The reading from the page is kept and shown on the second sheet.
+Such rolls are written as text. Other rolls are numbers, so Excel shows no warnings.
 
 **What is formula injection?**
-A cell such as `=…` that runs in the spreadsheet program. We write it as text, and with an apostrophe in CSV. [Chapter 7](07-export.md#formula-injection)
-
-**Why does the CSV start with a BOM?**
-So that Excel recognises UTF-8 and shows Bengali text correctly.
+A name such as `=…` that runs in the spreadsheet program. We write names as text cells. [Chapter 7](07-results.md#formula-injection)
 
 ## Frontend
 
@@ -261,28 +288,28 @@ Positions are fractions. An SVG with the same size as the image draws them.
 **Why not load images directly with `<img src>`?**
 It cannot send the login token. We use `fetch` and an object URL.
 
-**What is debouncing?**
-Waiting until typing pauses before a request is sent.
+**What is a custom hook?**
+A function that uses other hooks. `useResource` loads data and keeps asking while something is being read, and several pages share it.
 
 **How does the dark theme work?**
 React sets `data-theme` on the `<html>` element and CSS does the rest. The choice is kept in `localStorage`. [Chapter 11](11-frontend.md#themes)
 
 **Do the animations slow the app down?**
-They stop when they are not visible, and the system setting "reduce motion" switches them off. The cost is a larger download: about 170 kB of compressed JavaScript.
+They stop when they are not visible, and the system setting "reduce motion" switches them off. The cost is a larger download: about 180 kB of compressed JavaScript.
 
 **Which code did you take from others?**
-Two small effects are adapted from Magic UI (MIT). They are listed with the libraries and fonts in `client/THIRD_PARTY_NOTICES.md` and `extractor/THIRD_PARTY_NOTICES.md`.
+One small effect is adapted from Magic UI (MIT). It is listed with the libraries and fonts in `client/THIRD_PARTY_NOTICES.md` and `extractor/THIRD_PARTY_NOTICES.md`.
 
 **Tell us about a bug you found.**
-The first upload crashed the page, because an animation wrote to an element that React had already removed. [Chapter 11](11-frontend.md#animation)
+An upload crashed the page, because an animation wrote to an element that React had already removed. [Chapter 11](11-frontend.md#animation)
 
 ## Testing and deployment
 
 **How did you test?**
-48 tests in the extractor, 313 checks through the API, linting, type checks, and the full workflow in a browser. [Chapter 12](12-testing-and-devops.md)
+51 tests in the extractor, 9 for the rules of the results, 337 checks through the API, linting, type checks, and the full workflow in a browser. [Chapter 12](12-testing-and-devops.md)
 
 **What is the difference between unit and integration tests?**
-A unit test checks one piece alone. Our API tests use the real server, database and extractor together.
+A unit test checks one piece alone, like our tests for the 3rd examiner. Our API tests use the real server, database and extractor together.
 
 **Image or container?**
 The image is the package. The container is the running program.
@@ -306,13 +333,16 @@ Say what is true on the day. The workflow exists and needs its secrets. We prese
 
 | What if… | Then |
 | :-- | :-- |
-| the extractor is down? | Uploads end in an error. Edits and exports give 503 and change nothing. Viewing still works |
+| the extractor is down? | Uploads end in an error. Edits and new student lists give 503 and change nothing. Viewing, results and downloads still work |
 | the database is down? | Requests fail with 500. At startup, the server exits and Docker restarts it |
 | the extractor stops halfway? | The stream ends without a result, so the document is marked as failed |
 | a file is damaged or locked? | The document gets a clear message |
 | the user closes the tab during extraction? | It continues. The result is there at the next visit |
 | the disk is full? | Saving fails, the upload is undone and the user gets an error |
 | the token expires while working? | The next request gives 401 and the login page appears. An unsaved field is lost |
+| a student is in the list but not on a sheet? | The mark counts as 0, and the course page names the student |
+| a sheet contains an unknown roll? | The row is flagged and the course stays open until it is corrected or deleted |
+| the student list changes later? | Every marksheet is checked against the new list, and corrections stay |
 | a page has no table? | The page gets a warning, and the user can select columns or add rows |
 | an image file is missing? | 404 with the message that the stored file is missing |
 | there are 1000 users? | See below |
@@ -333,7 +363,9 @@ Naming limits openly shows that you understand the system.
 | No migrations | A migration tool |
 | No pagination | `LIMIT` with a cursor |
 | Column search uses fixed weights | Tune with labelled examples |
-| No accuracy for real photos | A test set with permission, or realistic artificial photos |
+| No accuracy for real handwriting | A test set with permission, then a model trained for marks |
+| The split of marks and the grades are fixed in the code | Settings for each department |
+| One teacher enters everything | Accounts for examiners, each with access to their own slot |
 | No automated browser tests | Playwright |
 | No history of who changed what | An audit table |
 
@@ -349,22 +381,30 @@ JWT_EXPIRES_IN=1h
 
 **2. Allow 100 pages.** In `extractor/app/service.py`, change `MAX_PAGES`. The text in `UploadDialog.jsx` mentions the limit too.
 
-**3. Recognise "viva" as a marks column.** Add it to `HEADER_WEIGHTS` in `extractor/app/extract.py`:
+**3. Recognise "viva" as a marks heading.** Add it to `HEADER_WEIGHTS` in `extractor/app/extract.py`:
 
 ```python
 ("viva", 3.0),
 ```
 
-**4. Warn about marks with more than two decimals.** In `validate`, inside the last `else` branch:
+**4. Warn about marks with more than two decimals.** In `validate`, after the check `Mark exceeds`:
 
 ```python
-if value.as_tuple().exponent < -2:
+elif value.as_tuple().exponent < -2:
     row.issues.append("Mark has more than two decimals")
 ```
 
-Nothing else has to change. The server stores issues as they come, and the client shows them. This is the benefit of having the rules in one place.
+Nothing else has to change. The server stores issues as they come, the client shows them, and the course stays open until they are resolved. This is the benefit of having the rules in one place.
 
-**5. Add an endpoint with the average mark.** First the controller, at the end of `reviewController.ts`:
+**5. Call the 3rd examiner above 15 marks.** In `server/src/utils/marks.ts`:
+
+```ts
+export const MAX_DIFFERENCE = 15;
+```
+
+The Excel formula and the red mark in the workbook use the same constant. The hint in `CoursePage.jsx` and the notice in `results.ts` mention 12 in their text, and the unit tests must be adapted.
+
+**6. Add an endpoint with the average mark.** First the controller, at the end of `reviewController.ts`:
 
 ```ts
 // GET /api/documents/:id/average
@@ -390,7 +430,7 @@ reviewRoutes.get("/:id/average", getAverage);
 
 Points to mention: it needs no login code, because the middleware already covers `/api/documents/*`. The ownership check is still necessary. And `Number("")` is 0, so blank marks must be removed first or they would lower the average.
 
-**6. Add a column to a table.** Edit `config/db.ts` for new installations. An existing database needs an `ALTER TABLE … ADD COLUMN …`, or `docker compose down -v` if the data may be deleted.
+**7. Add a column to a table.** Edit `config/db.ts` for new installations. An existing database needs an `ALTER TABLE … ADD COLUMN …`, or `docker compose down -v` if the data may be deleted.
 
 ## Where is it
 
@@ -404,7 +444,10 @@ Points to mention: it needs no login code, because the middleware already covers
 | File type check | `utils/uploadFile.ts` |
 | Job queue | `utils/extractionQueue.ts` |
 | Reading the stream | `utils/extractorClient.ts`, `extract` |
-| Excel and CSV | `utils/spreadsheet.ts` |
+| 3rd examiner, grades, CGPA | `utils/marks.ts` |
+| Totals and open points | `utils/results.ts`, `courseResult` |
+| Result workbook and templates | `utils/workbook.ts` |
+| Student list | `extractor/app/spreadsheet.py`, `read_students` |
 | Streaming, cancelling | `extractor/app/main.py`, `extraction_lines` |
 | PDF text | `extractor/app/document.py`, `pdf_words` |
 | Straightening | `extractor/app/preprocess.py`, `estimate_skew` |
@@ -412,7 +455,8 @@ Points to mention: it needs no login code, because the middleware already covers
 | Choice of the marks column | `extractor/app/extract.py`, `_candidate_columns` |
 | Building rows | `extractor/app/extract.py`, `extract_page` |
 | Validation rules | `extractor/app/extract.py`, `validate` |
-| Extra columns | `extractor/app/columns.py`, `discover_columns` |
+| Reading Excel and CSV marksheets | `extractor/app/spreadsheet.py`, `spreadsheet_pages` |
+| Reading handwritten marks | `extractor/app/extract.py`, `read_marks` |
 | Requests from the browser | `client/src/api/client.js` |
 | Light and dark theme | `client/src/context/ThemeProvider.jsx`, `client/src/styles/theme/` |
 | Quick find | `client/src/components/CommandPalette.jsx` |

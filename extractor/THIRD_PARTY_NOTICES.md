@@ -6,6 +6,7 @@ The extraction service uses these projects. Retain their license files and notic
 - Bundled PP-OCR detection/recognition/classification models: PaddleOCR / PaddlePaddle authors, Apache-2.0 — https://github.com/PaddlePaddle/PaddleOCR
 - ONNX Runtime: MIT — https://github.com/microsoft/onnxruntime
 - pypdfium2: Apache-2.0 / BSD-3-Clause; PDFium and its dependencies have additional notices included with the package — https://github.com/pypdfium2-team/pypdfium2
+- openpyxl: MIT — https://foss.heptapod.net/openpyxl/openpyxl
 - OpenCV: Apache-2.0; opencv-python packaging has additional dependency notices — https://github.com/opencv/opencv-python
 - NumPy: BSD-3-Clause — https://numpy.org
 - Pillow: MIT-CMU — https://python-pillow.github.io

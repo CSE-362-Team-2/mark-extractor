@@ -1,8 +1,8 @@
 # Extractor
 
-Internal FastAPI service that reads student rolls and marks from PDF and image marksheets. Only the Hono server calls it: it has no accounts and no database, and it keeps no files. The caller stores everything it returns.
+Internal FastAPI service that reads student rolls and marks from spreadsheets, PDFs and images, and student lists from spreadsheets. Only the Hono server calls it: it has no accounts and no database, and it keeps no files. The caller stores everything it returns.
 
-It is also the only place with validation rules (duplicate rolls, mark ranges, absent codes, fractions). Do not port them to TypeScript.
+It is also the only place with validation rules (duplicate and unknown rolls, mark ranges, absent codes). Do not port them to TypeScript.
 
 ## Run it
 
@@ -38,11 +38,12 @@ Shapes are the dataclasses in [`app/models.py`](app/models.py). Boxes and column
 | Endpoint | Request | Response |
 | :-- | :-- | :-- |
 | `GET /health` | | `{ "status": "ok" }` |
-| `POST /extract` | multipart: `file`, `force_ocr`, optional `password` | NDJSON stream, see below |
+| `POST /extract` | multipart: `file`, `settings`, `force_ocr`, optional `password` | NDJSON stream, see below |
 | `POST /reextract` | multipart: `payload`, `pages` | `{ pages, records, warnings }` |
-| `POST /validate` | JSON `{ records, max_mark, absent_codes, allow_fractions }` | `{ records }` with roll and mark normalised and issues recomputed |
-| `POST /columns/discover` | multipart: `payload`, `pages` | `{ columns }` |
-| `POST /columns/table` | JSON `{ pages, records, columns, overrides }` | `{ columns, rows, row_count }` |
+| `POST /validate` | JSON `{ records, ...settings }` | `{ records }` with roll and mark normalised and issues recomputed |
+| `POST /students` | multipart: `file` (.xlsx or .csv) | `{ students: [{ class_roll, exam_roll, name }], warnings }` |
+
+**Settings** means `{ max_mark, absent_codes, rosters }`. All are optional. `rosters` is `[exam rolls, class rolls]` of the semester. They help to find the roll column, and a sheet is checked against the list that matches more of its rows.
 
 ### POST /extract
 
@@ -58,30 +59,27 @@ A problem with the document ends the stream with `{"type":"error","message":"…
 
 Close the connection to cancel. The job stops after the page it is reading.
 
-### POST /reextract and /columns/discover
+### POST /reextract
 
 `payload` is a JSON string and `pages` holds one PNG per page, named `<number>.png`.
 
-- `/reextract`: `{ pages, records, warnings, page, scope, layout, max_mark, absent_codes, allow_fractions }`.
+- `/reextract`: `{ pages, records, warnings, page, scope, layout, ...settings }`.
   - `scope: "page"` reads `page` again with `layout` and replaces only its rows, including manual ones.
   - `scope: "all"` applies the columns of `layout` to every page.
   - `scope: "auto"` detects the columns again and ignores `layout`.
-  - `"all"` and `"auto"` replace every row, so saved export overrides no longer match. For `"page"`, that is true for the rows of that page.
-- `/columns/discover`: `{ pages, records, export_columns }`. Saved custom columns are kept in the answer.
-
-### POST /columns/table
-
-`columns: null` means the default Roll and Marks. `overrides` is `{ [row id]: { [column id]: value } }`. It answers `422` for 0 or more than 32 columns, a duplicate id or name, a region outside the page, and overrides for a row or column that is not in the request.
+  - `"all"` and `"auto"` replace every row.
 
 ## How it reads a page
 
-1. **PDF text.** Character positions come from PDFium, not from the reading order of the PDF. Rotated headers are supported.
-2. **OCR** for images, scans, `force_ocr` and unusable PDF text. The page is deskewed first, photos also get perspective correction, and uneven light is normalised. RapidOCR runs the PP-OCRv6 models included in its package on the CPU. Nothing is downloaded at runtime, and ONNX Runtime's usage telemetry is switched off.
-3. **Columns.** A `Roll` header identifies the roll column. The other columns are ranked as marks candidates and the best one is used. A page without a header continues the layout of the previous page.
-4. **Rows** follow the ruled lines, or the text lines when there are none. A blank cell stays blank and never moves the values below it.
-5. **Low-confidence cells** are cropped, enlarged and read once more. The first reading is kept in `raw_roll` and `raw_mark`.
-6. **Validation.** Every OCR row keeps the issue "Verify OCR reading" until it is reviewed.
+1. **Spreadsheets** are drawn as ruled pages with one word per cell, so every later step is the same as for a PDF. The first visible sheet with a roll heading is used.
+2. **PDF text.** Character positions come from PDFium, not from the reading order of the PDF. Rotated headers are supported.
+3. **OCR** for images, scans, `force_ocr` and unusable PDF text. The page is deskewed first, photos also get perspective correction, and uneven light is normalised. RapidOCR runs the PP-OCRv6 models included in its package on the CPU. Nothing is downloaded at runtime, and ONNX Runtime's usage telemetry is switched off.
+4. **Columns.** The roll column is the one that contains rolls of the student list, or the one with a roll heading. Columns to the right of it are ranked as marks candidates and the best one is used. A page without a header continues the layout of the previous page.
+5. **Rows** follow the ruled lines, or the text lines when there are none. A blank cell stays blank and never moves the values below it.
+6. **Marks** on scans are read again one cell at a time, without the borders. This is what makes handwriting work. It also covers printed PDF forms that were filled in by hand on a tablet.
+7. **Unclear rolls** are cropped, enlarged and read once more. The first reading is kept in `raw_roll` and `raw_mark`.
+8. **Validation.** Every OCR row keeps the issue "Verify OCR reading" until it is reviewed.
 
 One extraction or re-extraction runs at a time and the models are loaded once. The other endpoints answer in the meantime. The PDF password is never logged or stored.
 
-Printed, upright tables work best. Handwriting and several separate tables on one page are not supported. Bengali digits in PDF text become `0–9`; OCR of Bengali images is untested.
+Upright tables with ruled lines and printed rolls work best. Handwritten **marks** are read with the same general OCR model. On artificial sheets with handwritten digits from a public collection (MNIST), 174 of 180 marks were right; real sheets have not been measured, so every row must be checked. Handwritten rolls and several separate tables on one page are not supported. Bengali digits in PDF text become `0–9`; OCR of Bengali images is untested.
