@@ -1,15 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api/client.js";
-import DocumentMenu from "../components/DocumentMenu.jsx";
 import ExtractionProgress from "../components/ExtractionProgress.jsx";
 import Icon from "../components/Icon.jsx";
 import PageHeading from "../components/PageHeading.jsx";
 import ReviewWorkspace from "../components/review/ReviewWorkspace.jsx";
-import { dateLabel, isActive, plural, useDocuments } from "../context/documents.js";
-import { useToast } from "../context/feedback.js";
+import { useConfirm, useToast } from "../context/feedback.js";
+import { dateLabel, isActive, plural } from "../utils/format.js";
+import { useDownload } from "../utils/useDownload.js";
 
 const POLL_MS = 2000;
+const SLOT_LABELS = {
+  viva: "Viva",
+  tutorial: "Tutorial",
+  final: "Final",
+  examiner1: "1st Examiner",
+  examiner2: "2nd Examiner",
+  examiner3: "3rd Examiner",
+};
 
 // The key starts every document with a clean state.
 export default function DocumentPage() {
@@ -20,19 +28,11 @@ export default function DocumentPage() {
 function DocumentView({ id }) {
   const navigate = useNavigate();
   const toast = useToast();
-  const { update, remove, openUpload } = useDocuments();
+  const confirm = useConfirm();
+  const { download } = useDownload();
   const [document, setDocument] = useState(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-
-  const show = (next) => {
-    setDocument(next);
-    update(next);
-  };
-  const showRef = useRef(show);
-  useEffect(() => {
-    showRef.current = show;
-  });
 
   // Poll while the extraction is active; stop when it ends or on unmount.
   useEffect(() => {
@@ -44,7 +44,7 @@ function DocumentView({ id }) {
         const data = await api(`/api/documents/${id}`, { signal: controller.signal });
         // The answer may arrive just as the page is closed.
         if (controller.signal.aborted) return;
-        showRef.current(data.document);
+        setDocument(data.document);
         setError("");
         if (isActive(data.document)) {
           wasActive = true;
@@ -69,21 +69,36 @@ function DocumentView({ id }) {
   const cancel = async () => {
     try {
       const data = await api(`/api/documents/${id}/cancel`, { method: "POST" });
-      show(data.document);
+      setDocument(data.document);
     } catch (err) {
       toast(err.message, { error: true });
     }
   };
 
   const removeDocument = async () => {
+    const accepted = await confirm({
+      title: "Delete this marksheet?",
+      message:
+        "This deletes its uploaded copy and your corrections from Result Desk. Your original file is not changed.",
+      label: "Delete marksheet",
+      danger: true,
+    });
+    if (!accepted) return;
+    try {
+      await api(`/api/documents/${id}`, { method: "DELETE" });
+    } catch (err) {
+      toast(err.message, { error: true });
+      return;
+    }
+    toast("Marksheet deleted.");
     // Tells the review workspace not to ask about unsaved column selections.
-    if (await remove(document)) navigate("/", { state: { deleted: true } });
+    navigate(`/courses/${document.course_id}`, { state: { deleted: true } });
   };
 
   if (!document) {
     return (
       <>
-        <PageHeading eyebrow="REVIEW" title={error ? "Document unavailable" : "Loading…"} />
+        <PageHeading eyebrow="REVIEW" title={error ? "Marksheet unavailable" : "Loading…"} />
         {error && (
           <div role="alert">
             <p>{error}</p>
@@ -97,11 +112,16 @@ function DocumentView({ id }) {
   }
 
   const ready = document.status === "ready";
+  const { course, course_id } = document;
   const methods = [...new Set(document.pages.map((page) => page.method))].join(" + ");
   return (
     <>
+      <Link className="back-link" to={`/courses/${course_id}`}>
+        <Icon name="chevron-left" />
+        {course.code}: {course.name}
+      </Link>
       <PageHeading
-        eyebrow={ready ? "YOUR MARKSHEET WORKSPACE" : "EXTRACTION"}
+        eyebrow={`${SLOT_LABELS[document.slot].toUpperCase()} · OUT OF ${document.max_mark}`}
         title={document.filename}
         description={
           ready
@@ -109,17 +129,27 @@ function DocumentView({ id }) {
             : `Added ${dateLabel(document.created_at)}`
         }
       >
-        <button className="button secondary" onClick={() => openUpload()}>
-          <Icon name="plus" />
-          New document
-        </button>
         {ready && (
           <div className="document-actions">
-            <Link className="button primary" to={`/documents/${id}/export`}>
-              <Icon name="download" />
-              Export
+            <button
+              className="button square"
+              aria-label="Delete marksheet"
+              title="Delete marksheet"
+              onClick={removeDocument}
+            >
+              <Icon name="trash" />
+            </button>
+            <button
+              className="button secondary"
+              onClick={() => download(`/api/documents/${id}/source`, document.filename)}
+            >
+              <Icon name="file" />
+              Original file
+            </button>
+            <Link className="button primary" to={`/courses/${course_id}`}>
+              <Icon name="check" />
+              Done
             </Link>
-            <DocumentMenu document={document} onRemove={removeDocument} />
           </div>
         )}
       </PageHeading>
@@ -129,7 +159,7 @@ function DocumentView({ id }) {
         </p>
       )}
       {ready ? (
-        <ReviewWorkspace document={document} onChange={show} />
+        <ReviewWorkspace document={document} onChange={setDocument} />
       ) : (
         <ExtractionProgress
           document={document}

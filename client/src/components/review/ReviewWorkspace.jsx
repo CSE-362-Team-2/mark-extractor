@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useBlocker } from "react-router";
+import { useBlocker } from "react-router";
 import { api } from "../../api/client.js";
 import { useConfirm, useToast } from "../../context/feedback.js";
 import Icon from "../Icon.jsx";
@@ -12,7 +12,6 @@ import SourcePanel from "./SourcePanel.jsx";
 import StatsBar from "./StatsBar.jsx";
 import { usePageImage } from "./usePageImage.js";
 import { useReviewShortcuts } from "./useReviewShortcuts.js";
-import ValidationSettings from "./ValidationSettings.jsx";
 
 const saveState = (saving, hasDrafts) => {
   if (saving) return "Saving changes…";
@@ -114,14 +113,18 @@ export default function ReviewWorkspace({ document, onChange }) {
     }
   };
 
-  const verify = (row) => {
+  // Goes on to the next row, so a sheet can be checked with one key.
+  const verify = async (row) => {
     if (!row || row.reviewed) return;
-    sendOrToast(
+    const next = rowAfterKey("ArrowDown", sorted, visible, row.id);
+    const saved = await sendOrToast(
       `rows/${encodeURIComponent(row.id)}`,
       "PATCH",
       { roll: row.roll, mark: row.mark, reviewed: true },
-      "Reading verified. Any remaining validation issues still need correction.",
+      "Row verified.",
     );
+    const open = saved?.records.find(({ id }) => id === row.id)?.issues.length;
+    if (saved && !open && next) select(next);
   };
 
   const saveRow = async (values) => {
@@ -230,26 +233,6 @@ export default function ReviewWorkspace({ document, onChange }) {
           ))}
         </div>
       )}
-      <div className="export-layout-banner">
-        <div>
-          <span>
-            <Icon name="columns" />
-          </span>
-          <div>
-            <strong>Build your spreadsheet</strong>
-            <p>
-              {document.export_columns
-                ? `${document.export_columns.length} export columns: ${document.export_columns.map(({ name }) => name).join(" → ")}`
-                : "Choose source columns, rename headings, and arrange your Excel preview."}
-            </p>
-          </div>
-        </div>
-        <Link className="button secondary" to={`/documents/${document.id}/export`}>
-          <Icon name="table" />
-          Choose columns & preview
-        </Link>
-      </div>
-
       <div className="workspace-grid">
         <SourcePanel
           page={page}
@@ -323,13 +306,6 @@ export default function ReviewWorkspace({ document, onChange }) {
               onVerify={verify}
             />
           )}
-          <ValidationSettings
-            document={document}
-            saving={saving}
-            onSave={(body) =>
-              sendOrToast("settings", "PATCH", body, "Validation settings saved.")
-            }
-          />
         </section>
       </div>
 

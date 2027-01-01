@@ -70,31 +70,6 @@
   margin-top: 3px;
 }
 
-.recent-indicator {
-  height: 6px;
-  width: 6px;
-  border-radius: 50%;
-  background: #85a47a;
-  flex-shrink: 0;
-}
-
-.recent-indicator.review {
-  background: #c2984e;
-}
-
-.recent-indicator.error {
-  background: #bb6b60;
-}
-
-.recent-indicator.cancelled {
-  background: #b5bbb0;
-}
-
-.recent-indicator.processing {
-  background: #b9c6ac;
-  animation: pulse 1.5s infinite;
-}
-
 .home-grid {
   display: grid;
   grid-template-columns: 1.17fr 1fr;
@@ -162,6 +137,7 @@
 }
 
 .upload-panel h2 {
+  text-align: center;
   font-size: 23px;
   font-weight: 500;
   letter-spacing: -.8px;
@@ -174,12 +150,6 @@
   text-align: center;
   line-height: 1.8;
   margin: 0 0 19px;
-}
-
-.upload-formats {
-  font-size: 10px;
-  color: #a0a795;
-  margin: 12px 0 28px;
 }
 
 .upload-privacy {
@@ -254,20 +224,6 @@
   max-width: 285px;
 }
 
-.intro-note {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 10px;
-  color: #83987a;
-  padding-top: 8px;
-}
-
-.intro-note svg {
-  width: 14px;
-  height: 14px;
-}
-
 .section-heading {
   display: flex;
   align-items: center;
@@ -286,27 +242,6 @@
   margin: 0;
   color: #939d88;
   font-size: 11px;
-}
-
-.quiet-label {
-  font-size: 8px;
-  letter-spacing: 1.4px;
-  color: #a0aa93;
-}
-
-.home-footer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  color: #a3ac99;
-  font-size: 10px;
-  padding: 32px 0 0;
-}
-
-.home-footer svg {
-  width: 12px;
-  height: 12px;
 }
 
 .progress-panel {
@@ -348,24 +283,6 @@
   margin: 0;
 }
 
-.indeterminate {
-  width: 230px;
-  height: 4px;
-  background: #edf3e4;
-  border-radius: 5px;
-  overflow: hidden;
-  margin: 25px 0;
-}
-
-.indeterminate span {
-  height: 100%;
-  width: 40%;
-  display: block;
-  background: #8ba575;
-  animation: slide 1.8s infinite ease-in-out;
-  border-radius: 5px;
-}
-
 .progress-panel .progress-note {
   font-size: 10px;
   max-width: 340px;
@@ -377,43 +294,6 @@
   gap: 12px;
   margin-top: 24px;
   align-items: center;
-}
-
-.global-drop {
-  display: none;
-  position: fixed;
-  inset: 12px;
-  background: #f6faf0f5;
-  border: 2px dashed #83a66a;
-  border-radius: 14px;
-  z-index: 200;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  pointer-events: none;
-  color: #6e8f58;
-}
-
-.global-drop>span svg {
-  width: 48px;
-  height: 48px;
-}
-
-.global-drop h2 {
-  font-weight: 500;
-  font-size: 26px;
-  letter-spacing: -.8px;
-  margin: 18px 0 5px;
-}
-
-.global-drop p {
-  font-size: 13px;
-  color: #9bab8a;
-  margin: 0;
-}
-
-.is-dragging .global-drop {
-  display: flex;
 }
 
 @keyframes slide {
@@ -481,13 +361,6 @@
     max-width: none;
   }
 
-  .intro-note {
-    padding-top: 0;
-  }
-
-  .home-footer {
-    padding-bottom: 10px;
-  }
 }
 
 @media (max-width: 760px) {
@@ -513,10 +386,6 @@
     padding: 2px 1px 0;
   }
 
-  .section-heading .quiet-label {
-    display: none;
-  }
-
   .progress-panel {
     min-height: 420px;
     padding: 35px 20px;
@@ -528,14 +397,6 @@
 
   .progress-panel>p {
     font-size: 11px;
-  }
-
-  .global-drop {
-    inset: 7px;
-  }
-
-  .global-drop h2 {
-    font-size: 22px;
   }
 
   .intro-panel h2 {
@@ -555,10 +416,6 @@
   color: #778570;
 }
 
-.quiet-label {
-  color: #78886e;
-}
-
 .recent-text strong {
   font-size: 12px;
 }
@@ -566,11 +423,6 @@
 .recent-text small {
   font-size: 11px;
   color: #7c8a72;
-}
-
-.upload-formats {
-  font-size: 11px;
-  color: #89977e;
 }
 
 .upload-privacy {
@@ -584,10 +436,6 @@
 
 .workflow-step p {
   font-size: 12px;
-}
-
-.intro-note {
-  font-size: 11px;
 }
 
 @media (max-width: 760px) {
@@ -623,23 +471,7 @@
   text-decoration: none;
 }
 
-.library-section {
-  margin-top: 40px;
-}
-
-.library-section table {
-  min-width: 620px;
-}
-
-.library-name {
-  min-width: 170px;
-  overflow-wrap: anywhere;
-}
-
 .data-table .icon-button:disabled {
   opacity: .35;
 }
 
-dialog .indeterminate {
-  width: 100%;
-}

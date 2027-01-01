@@ -9,7 +9,7 @@ export default function LoginPage() {
   return (
     <AuthCard
       title="Welcome back"
-      description="Log in to review and export your marksheets."
+      description="Log in to manage your semesters and results."
       submitLabel="Log in"
       onSubmit={({ email, password }) => login(email, password)}
       footer={

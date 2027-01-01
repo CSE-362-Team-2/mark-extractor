@@ -31,25 +31,17 @@ html[data-theme="dark"] .table-scroll tr.selected td {
 }
 
 html[data-theme="dark"] .table-scroll input,
-html[data-theme="dark"] .table-scroll select,
-html[data-theme="dark"] .validation-settings input,
-html[data-theme="dark"] .validation-settings select,
-html[data-theme="dark"] .validation-settings textarea {
+html[data-theme="dark"] .table-scroll select {
   color: #f0f6f1;
   background-color: #111a15;
   border-color: #4a6250;
 }
 
-html[data-theme="dark"] .table-scroll input::placeholder,
-html[data-theme="dark"] .validation-settings input::placeholder {
+html[data-theme="dark"] .table-scroll input::placeholder {
   color: #a9b9ac;
   opacity: 1;
 }
 
-html[data-theme="dark"] .validation-settings,
-html[data-theme="dark"] .validation-settings summary,
-html[data-theme="dark"] .validation-settings label,
-html[data-theme="dark"] .review-workspace .muted,
 html[data-theme="dark"] .review-workspace small {
   color: #c1d0c4;
 }

@@ -5,7 +5,7 @@ const SHORTCUTS = [
   [["/"], "Search"],
   [["↑", "↓"], "Move row"],
   [["Home", "End"], "First / last row"],
-  [["R"], "Review selected row"],
+  [["R"], "Verify and go on"],
   [["Esc"], "Cancel selection"],
 ];
 
@@ -40,28 +40,27 @@ export default function HelpDialog({ onClose }) {
       <h2 id="help-title">A quick guide to Result Desk</h2>
       <ol className="help-steps">
         <li>
-          <strong>Upload a PDF or image.</strong> We read embedded PDF text when
-          available; otherwise, OCR reads the image.
+          <strong>Create a semester.</strong> Set the batch, year and semester, and
+          upload its student list.
         </li>
         <li>
-          <strong>Check the highlighted columns.</strong> Green is the roll,
-          amber is the marks column. Drag new regions and re-extract if needed.
+          <strong>Add the courses.</strong> A theory, lab or viva course asks for
+          different marksheets. Each one has a template to fill in or print.
         </li>
         <li>
-          <strong>Review each student.</strong> Click a result to see the
-          original row, then edit it or mark it verified. Missing marks stay
-          blank.
+          <strong>Upload the marksheets.</strong> Excel, CSV, PDF, scans and photos
+          work. Handwritten marks are read too, but every one must be checked.
         </li>
         <li>
-          <strong>Build your spreadsheet.</strong> Select source columns or draw
-          custom ones, rename headings, reorder columns, and edit cells.
+          <strong>Check the rows.</strong> Compare each roll and mark with the original
+          row. Blank marks and AB count as 0.
         </li>
         <li>
-          <strong>Save or export.</strong> Save the layout for later, or
-          download it as Excel or CSV.
+          <strong>Download the results.</strong> When no open points are left, you get the
+          course sheets and the CGPA sheet in one workbook.
         </li>
       </ol>
-      <p className="dialog-note">Printed, upright tables work best.</p>
+      <p className="dialog-note">Upright, ruled tables with a printed roll column work best.</p>
       <div className="keyboard-guide">
         {SHORTCUTS.map(([keys, label]) => (
           <span key={label}>

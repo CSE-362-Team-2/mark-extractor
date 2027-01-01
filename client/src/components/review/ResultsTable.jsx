@@ -183,7 +183,7 @@ export default function ResultsTable({
           Showing {rows.length} of {records.length} rows
         </span>
         <span>
-          Click a row to inspect · <kbd>R</kbd> verifies
+          <kbd>R</kbd> or <kbd>Enter</kbd> verifies and goes on
         </span>
       </div>
     </>

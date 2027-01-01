@@ -92,7 +92,7 @@ export default function RowEditor({
               autoComplete="off"
               maxLength={64}
               inputMode="decimal"
-              placeholder="Leave blank if missing"
+              placeholder="Blank or AB counts as 0"
               value={mark}
               onChange={(event) => setMark(event.target.value)}
             />

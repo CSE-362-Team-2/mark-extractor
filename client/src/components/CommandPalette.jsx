@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Link, useNavigate } from "react-router";
-import { isActive, statusLabel, useDocuments } from "../context/documents.js";
+import { useSemesters } from "../context/semesters.js";
+import { semesterTitle } from "../utils/format.js";
 import Icon from "./Icon.jsx";
 
 export default function CommandPalette({ open, onClose }) {
-  const { documents, openUpload } = useDocuments();
+  const { semesters } = useSemesters();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const input = useRef(null);
@@ -13,11 +14,27 @@ export default function CommandPalette({ open, onClose }) {
   const navigate = useNavigate();
 
   const results = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    return documents
-      .filter((document) => !normalized || document.filename.toLowerCase().includes(normalized))
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    return semesters
+      .flatMap((semester) => {
+        const title = `${semesterTitle(semester)}, batch ${semester.batch}`;
+        const detail = `Examination ${semester.exam_year}`;
+        return [
+          { to: `/semesters/${semester.id}`, title, detail, icon: "folder" },
+          ...semester.courses.map(({ id, code, name }) => ({
+            to: `/courses/${id}`,
+            title: `${code}: ${name}`,
+            detail: title,
+            icon: "table",
+          })),
+        ];
+      })
+      .filter((item) => {
+        const text = `${item.title} ${item.detail}`.toLowerCase();
+        return words.every((word) => text.includes(word));
+      })
       .slice(0, 8);
-  }, [documents, query]);
+  }, [semesters, query]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -30,19 +47,11 @@ export default function CommandPalette({ open, onClose }) {
     };
   }, [open]);
 
-  // Without a search, the first row is "New document" and the documents follow.
-  const offset = query.trim() ? 0 : 1;
-  const lastRow = Math.max(results.length + offset - 1, 0);
+  const lastRow = Math.max(results.length - 1, 0);
 
   const choose = (row) => {
-    if (row < offset) {
-      onClose();
-      openUpload();
-      return;
-    }
-    const document = results[row - offset];
-    if (!document) return;
-    navigate(`/documents/${document.id}`);
+    if (!results[row]) return;
+    navigate(results[row].to);
     onClose();
   };
 
@@ -67,42 +76,31 @@ export default function CommandPalette({ open, onClose }) {
               if (event.key === "ArrowUp") { event.preventDefault(); setSelected((value) => Math.max(value - 1, 0)); }
               if (event.key === "Enter") { event.preventDefault(); choose(selected); }
             }}
-            placeholder="Search documents or jump to an action…"
-            aria-label="Search documents or actions"
+            placeholder="Search semesters and courses…"
+            aria-label="Search semesters and courses"
           />
           <kbd>ESC</kbd>
         </div>
-        <div className="command-results" role="listbox" aria-label="Commands and documents">
-          {offset === 1 && (
-            <button className={`command-row command-action${selected === 0 ? " selected" : ""}`} onMouseEnter={() => setSelected(0)} onClick={() => choose(0)}>
-              <span className="command-icon"><Icon name="plus" /></span>
-              <span><strong>New document</strong><small>Upload a marksheet for extraction</small></span>
-              <kbd>↵</kbd>
-            </button>
-          )}
-          <div className="command-label">{query.trim() ? "MATCHING DOCUMENTS" : "YOUR DOCUMENTS"}</div>
+        <div className="command-results" role="listbox" aria-label="Semesters and courses">
+          <div className="command-label">{query.trim() ? "MATCHES" : "SEMESTERS AND COURSES"}</div>
           <AnimatePresence initial={false} mode="popLayout">
-            {results.map((document, index) => {
-              const row = index + offset;
-              return (
-                <motion.div key={document.id} layout initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }}>
-                  <Link
-                    className={`command-row${selected === row ? " selected" : ""}`}
-                    role="option"
-                    aria-selected={selected === row}
-                    to={`/documents/${document.id}`}
-                    onMouseEnter={() => setSelected(row)}
-                    onClick={onClose}
-                  >
-                    <span className="command-icon"><Icon name="file" /></span>
-                    <span><strong>{document.filename}</strong><small>{statusLabel(document)}{isActive(document) ? ` · ${document.progress}` : ""}</small></span>
-                    <span className={`command-status ${document.status}`} />
-                  </Link>
-                </motion.div>
-              );
-            })}
+            {results.map((item, row) => (
+              <motion.div key={item.to} layout initial={{ opacity: 0, y: 7 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }}>
+                <Link
+                  className={`command-row${selected === row ? " selected" : ""}`}
+                  role="option"
+                  aria-selected={selected === row}
+                  to={item.to}
+                  onMouseEnter={() => setSelected(row)}
+                  onClick={onClose}
+                >
+                  <span className="command-icon"><Icon name={item.icon} /></span>
+                  <span><strong>{item.title}</strong><small>{item.detail}</small></span>
+                </Link>
+              </motion.div>
+            ))}
           </AnimatePresence>
-          {results.length === 0 && <p className="command-empty">No documents found. Try another name.</p>}
+          {results.length === 0 && <p className="command-empty">Nothing found. Try a course code, a name or a batch.</p>}
         </div>
         <footer className="command-footer"><span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span><span><kbd>↵</kbd> Open</span><span><kbd>Esc</kbd> Close</span></footer>
       </div>

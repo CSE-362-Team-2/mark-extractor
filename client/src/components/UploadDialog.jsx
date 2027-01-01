@@ -1,87 +1,75 @@
-import { useEffect, useRef } from "react";
-import FileButton from "./FileButton.jsx";
-import Icon from "./Icon.jsx";
+import { useState } from "react";
+import { api } from "../api/client.js";
+import FormModal from "./FormModal.jsx";
 
-// Opened through useDocuments().openUpload().
-export default function UploadDialog({
-  forceOcr,
-  password,
-  uploading,
-  error,
-  onChange,
-  onFile,
-  onClose,
-}) {
-  const ref = useRef(null);
+const MAX_BYTES = 50 * 1024 * 1024;
 
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog.showModal();
-    return () => dialog.close();
-  }, []);
+// Uploads the marksheet of one slot. `file` is set when it was dropped on the page.
+export default function UploadDialog({ course, slot, existing, file, onUploaded, onClose }) {
+  const [name, setName] = useState(file?.name ?? "");
+  const isPdf = /\.pdf$/i.test(name);
+
+  const upload = async (form) => {
+    if (file) form.set("file", file);
+    if (form.get("file").size > MAX_BYTES) {
+      throw new Error("Choose a file smaller than 50 MB.");
+    }
+    if (existing) form.set("replace", "true");
+    const data = await api(`/api/courses/${course.id}/documents/${slot.id}`, {
+      method: "POST",
+      body: form,
+    });
+    onUploaded(data.document);
+  };
 
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby="upload-title"
-      onCancel={(event) => {
-        // The hidden file input also fires a cancel event, which bubbles here.
-        if (event.target !== event.currentTarget) return;
-        event.preventDefault();
-        if (!uploading) onClose();
-      }}
+    <FormModal
+      icon="upload"
+      title={`${existing ? "Replace" : "Upload"} the ${slot.label} marksheet`}
+      description={`${course.code} · marks out of ${slot.max_mark}. The sheet needs a column with the exam roll or class roll, and one with the total.`}
+      submitLabel={existing ? "Replace marksheet" : "Upload marksheet"}
+      onSubmit={upload}
+      onClose={onClose}
     >
-      <div className="dialog-icon">
-        <Icon name="upload" />
-      </div>
-      {uploading ? (
-        <div role="status">
-          <h2 id="upload-title">Bringing in your marksheet</h2>
-          <p className="dialog-description">Uploading {uploading}…</p>
-          <div className="indeterminate">
-            <span />
-          </div>
-        </div>
-      ) : (
-        <>
-          <button
-            className="icon-button dialog-close"
-            aria-label="Close upload dialog"
-            onClick={onClose}
-          >
-            <Icon name="close" />
-          </button>
-          <h2 id="upload-title">Bring in a marksheet</h2>
-          <p className="dialog-description">
-            Choose a PDF or image. Its rolls and marks will be extracted for you to review.
+      {existing && (
+        <p className="form-warning">
+          This deletes {existing.filename} and every correction you made to it.
+        </p>
+      )}
+      <div className="file-field">
+        {file ? (
+          <p>
+            <strong>{file.name}</strong>
           </p>
-          <label className="checkbox-option">
+        ) : (
+          <label>
+            Marksheet
             <input
-              type="checkbox"
-              checked={forceOcr}
-              onChange={(event) => onChange({ forceOcr: event.target.checked })}
+              type="file"
+              name="file"
+              required
+              accept=".xlsx,.csv,.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp"
+              onChange={(event) => setName(event.target.files[0]?.name ?? "")}
             />
+          </label>
+        )}
+        <small>Excel, CSV, PDF, scan or photo · up to 50 MB and 50 pages</small>
+      </div>
+      {isPdf && (
+        <>
+          <label className="checkbox-option">
+            <input type="checkbox" name="force_ocr" value="true" />
             <span>
-              Use image OCR even if the PDF contains text
-              <small>Useful for PDFs with an incorrect hidden text layer.</small>
+              Read the page images even if the PDF contains text
+              <small>For scanned sheets whose hidden text is wrong.</small>
             </span>
           </label>
           <label className="password-field">
             PDF password (only if protected)
-            <input
-              type="password"
-              autoComplete="off"
-              value={password}
-              onChange={(event) => onChange({ password: event.target.value })}
-            />
+            <input type="password" name="password" autoComplete="off" />
           </label>
-          <p className="dialog-note">
-            Up to 50 MB · 50 pages · PDF, PNG, JPG, TIFF, BMP, WebP
-          </p>
-          {error && <p className="form-error upload-error" role="alert">{error}</p>}
-          <FileButton icon="folder" className="full-width" onFile={onFile} />
         </>
       )}
-    </dialog>
+    </FormModal>
   );
 }
