@@ -1,15 +1,15 @@
 import { env } from "../config/env.js";
-import type { ExportColumn, MarkRecord } from "../types/documentType.js";
+import type { MarkRecord } from "../types/documentType.js";
 import type {
-  DiscoverPayload,
   ExtractEvent,
   PageImage,
   ReextractPayload,
   ReextractResult,
-  TablePayload,
-  TableResult,
+  StudentList,
   ValidatePayload,
+  ValidationSettings,
 } from "../types/extractorType.js";
+import { HttpError } from "./httpError.js";
 
 // `status` is the extractor's own status, or 503 when it cannot be reached.
 export class ExtractorError extends Error {
@@ -81,7 +81,12 @@ export const extractorClient = {
   // Yields events as they arrive. Abort `signal` to cancel the extraction.
   async *extract(
     file: { data: Uint8Array; filename: string; mime_type: string },
-    options: { force_ocr: boolean; password?: string; signal?: AbortSignal },
+    options: {
+      settings: ValidationSettings;
+      force_ocr: boolean;
+      password?: string;
+      signal?: AbortSignal;
+    },
   ): AsyncGenerator<ExtractEvent> {
     const form = new FormData();
     form.set(
@@ -89,6 +94,7 @@ export const extractorClient = {
       new Blob([new Uint8Array(file.data)], { type: file.mime_type }),
       file.filename,
     );
+    form.set("settings", JSON.stringify(options.settings));
     form.set("force_ocr", String(options.force_ocr));
     if (options.password) form.set("password", options.password);
 
@@ -128,18 +134,29 @@ export const extractorClient = {
   validate: async (payload: ValidatePayload): Promise<MarkRecord[]> =>
     (await postJson<{ records: MarkRecord[] }>("/validate", payload)).records,
 
-  discoverColumns: async (
-    payload: DiscoverPayload,
-    images: PageImage[],
-  ): Promise<ExportColumn[]> =>
-    (
-      await postWithPages<{ columns: ExportColumn[] }>(
-        "/columns/discover",
-        payload,
-        images,
-      )
-    ).columns,
+  readStudents: async (data: Uint8Array, filename: string): Promise<StudentList> => {
+    const form = new FormData();
+    form.set("file", new Blob([new Uint8Array(data)]), filename);
+    const res = await request("/students", { method: "POST", body: form });
+    return (await res.json()) as StudentList;
+  },
+};
 
-  buildTable: (payload: TablePayload) =>
-    postJson<TableResult>("/columns/table", payload),
+// For requests that wait for the answer: an unusable input is the client's
+// mistake, everything else means the service is down.
+export const fromExtractor = async <T>(call: Promise<T>): Promise<T> => {
+  try {
+    return await call;
+  } catch (error) {
+    if (error instanceof ExtractorError && error.status < 500) {
+      throw new HttpError(422, 364, error.message);
+    }
+    // Unreachable, failed, or stopped halfway through its answer.
+    console.error("Extractor error:", error);
+    throw new HttpError(
+      503,
+      365,
+      "The extraction service is unavailable. Nothing was changed. Try again shortly",
+    );
+  }
 };

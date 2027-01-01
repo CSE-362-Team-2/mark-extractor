@@ -7,9 +7,10 @@ import { env } from "./config/env.js";
 import { authMiddleware } from "./middleware/authMiddleware.js";
 import { documentsLimiter } from "./middleware/rateLimitMiddleware.js";
 import authRoutes from "./routes/authRoutes.js";
-import columnRoutes from "./routes/columnRoutes.js";
+import courseRoutes from "./routes/courseRoutes.js";
 import documentRoutes from "./routes/documentRoutes.js";
 import reviewRoutes from "./routes/reviewRoutes.js";
+import semesterRoutes from "./routes/semesterRoutes.js";
 import { HttpError } from "./utils/httpError.js";
 
 const app = new Hono();
@@ -24,10 +25,13 @@ app.get("/api/health", (c) => c.json({ status: "ok" }));
 // Routes
 app.route("/api/auth", authRoutes);
 
-app.use("/api/documents/*", documentsLimiter, authMiddleware);
+for (const path of ["/api/semesters", "/api/courses", "/api/documents"]) {
+  app.use(`${path}/*`, documentsLimiter, authMiddleware);
+}
+app.route("/api/semesters", semesterRoutes);
+app.route("/api/courses", courseRoutes);
 app.route("/api/documents", documentRoutes);
 app.route("/api/documents", reviewRoutes);
-app.route("/api/documents", columnRoutes);
 
 app.notFound((c) => c.json({ errCode: 404, errMsg: "Not found" }, 404));
 app.onError((error, c) => {

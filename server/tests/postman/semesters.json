@@ -1,0 +1,1678 @@
+{
+  "info": {
+    "name": "Semesters",
+    "description": "Needs the extractor. Run with --working-dir tests/fixtures, where the uploaded files are.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Register the owner",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const unique = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;",
+              "pm.collectionVariables.set(\"email\", `semesters_${unique}@example.com`);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"token\", pm.response.json().token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"API Tester\",\n  \"email\": \"{{email}}\",\n  \"password\": \"Password123!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Register another user",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const unique = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;",
+              "pm.collectionVariables.set(\"email\", `semesters_${unique}@example.com`);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"otherToken\", pm.response.json().token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"API Tester\",\n  \"email\": \"{{email}}\",\n  \"password\": \"Password123!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "List without a token: 401",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Error code is 200\", () => pm.expect(pm.response.json().errCode).to.eql(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/semesters"
+      },
+      "response": []
+    },
+    {
+      "name": "Course without a token: 401",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Error code is 200\", () => pm.expect(pm.response.json().errCode).to.eql(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/courses/1"
+      },
+      "response": []
+    },
+    {
+      "name": "List is empty",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"No semesters\", () => pm.expect(pm.response.json().semesters).to.eql([]));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters"
+      },
+      "response": []
+    },
+    {
+      "name": "Student list template",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Is an Excel file\", () => pm.expect(pm.response.stream.slice(0, 2).toString()).to.eql(\"PK\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/template"
+      },
+      "response": []
+    },
+    {
+      "name": "Create with no batch: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 501\", () => pm.expect(pm.response.json().errCode).to.eql(501));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "batch",
+              "type": "text",
+              "value": " "
+            },
+            {
+              "key": "year_of_study",
+              "type": "text",
+              "value": "3"
+            },
+            {
+              "key": "semester_number",
+              "type": "text",
+              "value": "1"
+            },
+            {
+              "key": "exam_year",
+              "type": "text",
+              "value": "2025"
+            },
+            {
+              "key": "file",
+              "type": "file",
+              "src": "students.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Create with a wrong year: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 502\", () => pm.expect(pm.response.json().errCode).to.eql(502));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "batch",
+              "type": "text",
+              "value": "53"
+            },
+            {
+              "key": "year_of_study",
+              "type": "text",
+              "value": "5"
+            },
+            {
+              "key": "semester_number",
+              "type": "text",
+              "value": "1"
+            },
+            {
+              "key": "exam_year",
+              "type": "text",
+              "value": "2025"
+            },
+            {
+              "key": "file",
+              "type": "file",
+              "src": "students.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Create with a wrong semester: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 503\", () => pm.expect(pm.response.json().errCode).to.eql(503));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "batch",
+              "type": "text",
+              "value": "53"
+            },
+            {
+              "key": "year_of_study",
+              "type": "text",
+              "value": "3"
+            },
+            {
+              "key": "semester_number",
+              "type": "text",
+              "value": "3"
+            },
+            {
+              "key": "exam_year",
+              "type": "text",
+              "value": "2025"
+            },
+            {
+              "key": "file",
+              "type": "file",
+              "src": "students.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Create with a wrong exam year: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 504\", () => pm.expect(pm.response.json().errCode).to.eql(504));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "batch",
+              "type": "text",
+              "value": "53"
+            },
+            {
+              "key": "year_of_study",
+              "type": "text",
+              "value": "3"
+            },
+            {
+              "key": "semester_number",
+              "type": "text",
+              "value": "1"
+            },
+            {
+              "key": "exam_year",
+              "type": "text",
+              "value": "25"
+            },
+            {
+              "key": "file",
+              "type": "file",
+              "src": "students.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Create without a student list: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 303\", () => pm.expect(pm.response.json().errCode).to.eql(303));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "batch",
+              "type": "text",
+              "value": "53"
+            },
+            {
+              "key": "year_of_study",
+              "type": "text",
+              "value": "3"
+            },
+            {
+              "key": "semester_number",
+              "type": "text",
+              "value": "1"
+            },
+            {
+              "key": "exam_year",
+              "type": "text",
+              "value": "2025"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Create with a PDF as student list: 415",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 415\", () => pm.response.to.have.status(415));",
+              "pm.test(\"Error code is 304\", () => pm.expect(pm.response.json().errCode).to.eql(304));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "batch",
+              "type": "text",
+              "value": "53"
+            },
+            {
+              "key": "year_of_study",
+              "type": "text",
+              "value": "3"
+            },
+            {
+              "key": "semester_number",
+              "type": "text",
+              "value": "1"
+            },
+            {
+              "key": "exam_year",
+              "type": "text",
+              "value": "2025"
+            },
+            {
+              "key": "file",
+              "type": "file",
+              "src": "sample-marksheet.pdf"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Create with a repeated exam roll: 422",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 422\", () => pm.response.to.have.status(422));",
+              "pm.test(\"Error code is 364\", () => pm.expect(pm.response.json().errCode).to.eql(364));",
+              "pm.test(\"Names the roll\", () => pm.expect(pm.response.json().errMsg).to.include(\"1001\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "batch",
+              "type": "text",
+              "value": "53"
+            },
+            {
+              "key": "year_of_study",
+              "type": "text",
+              "value": "3"
+            },
+            {
+              "key": "semester_number",
+              "type": "text",
+              "value": "1"
+            },
+            {
+              "key": "exam_year",
+              "type": "text",
+              "value": "2025"
+            },
+            {
+              "key": "file",
+              "type": "file",
+              "src": "students-duplicate.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Nothing was created",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"No semesters\", () => pm.expect(pm.response.json().semesters).to.eql([]));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters"
+      },
+      "response": []
+    },
+    {
+      "name": "Create a semester",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"semester\", pm.response.json().semester.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "batch",
+              "type": "text",
+              "value": "53"
+            },
+            {
+              "key": "year_of_study",
+              "type": "text",
+              "value": "3"
+            },
+            {
+              "key": "semester_number",
+              "type": "text",
+              "value": "1"
+            },
+            {
+              "key": "exam_year",
+              "type": "text",
+              "value": "2025"
+            },
+            {
+              "key": "file",
+              "type": "file",
+              "src": "students.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Semester with its students",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"12 students in order\", () => pm.expect(pm.response.json().students.map((s) => s.exam_roll)).to.eql(Array.from({ length: 12 }, (_, i) => String(1001 + i))));",
+              "pm.test(\"No courses\", () => pm.expect(pm.response.json().courses).to.eql([]));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Change the semester",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Saved\", () => pm.expect(pm.response.json().semester).to.include({ batch: \"54\", year_of_study: 2, semester_number: 2, exam_year: 2026 }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"batch\": \"54\",\n  \"year_of_study\": 2,\n  \"semester_number\": 2,\n  \"exam_year\": 2026\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Add a course with a wrong code: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 521\", () => pm.expect(pm.response.json().errCode).to.eql(521));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/courses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"303\",\n  \"name\": \"Computer Graphics\",\n  \"type\": \"theory\",\n  \"credit\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Add a course with no name: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 522\", () => pm.expect(pm.response.json().errCode).to.eql(522));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/courses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"CSE-303\",\n  \"name\": \"\",\n  \"type\": \"theory\",\n  \"credit\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Add a course with an unknown type: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 523\", () => pm.expect(pm.response.json().errCode).to.eql(523));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/courses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"CSE-303\",\n  \"name\": \"Computer Graphics\",\n  \"type\": \"project\",\n  \"credit\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Add a course with an inherited type name: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 523\", () => pm.expect(pm.response.json().errCode).to.eql(523));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/courses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"CSE-303\",\n  \"name\": \"Computer Graphics\",\n  \"type\": \"constructor\",\n  \"credit\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Add a course with no credit: 400",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Error code is 524\", () => pm.expect(pm.response.json().errCode).to.eql(524));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/courses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"CSE-303\",\n  \"name\": \"Computer Graphics\",\n  \"type\": \"theory\",\n  \"credit\": 0\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Add a course",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"course\", pm.response.json().course.id);",
+              "pm.test(\"The code is normalised\", () => pm.expect(pm.response.json().course.code).to.eql(\"CSE-303\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/courses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"cse 303\",\n  \"name\": \"Computer Graphics\",\n  \"type\": \"theory\",\n  \"credit\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Add the same code again: 409",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Error code is 525\", () => pm.expect(pm.response.json().errCode).to.eql(525));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/courses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"CSE-303\",\n  \"name\": \"Computer Graphics\",\n  \"type\": \"theory\",\n  \"credit\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Open the course",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Has four marksheets\", () => pm.expect(pm.response.json().slots.map((s) => s.max_mark)).to.eql([40, 60, 60, 60]));",
+              "pm.test(\"Lists what is missing\", () => pm.expect(pm.response.json().result.problems).to.have.length(3));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{course}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Change the type of an empty course",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Saved\", () => pm.expect(pm.response.json().course).to.include({ type: \"lab\", credit: 1.5 }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{course}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"CSE-303\",\n  \"name\": \"Computer Graphics\",\n  \"type\": \"lab\",\n  \"credit\": 1.5\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Marksheet template",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Is an Excel file\", () => pm.expect(pm.response.stream.slice(0, 2).toString()).to.eql(\"PK\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{course}}/template/tutorial"
+      },
+      "response": []
+    },
+    {
+      "name": "Template of another course type: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 531\", () => pm.expect(pm.response.json().errCode).to.eql(531));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{course}}/template/examiner1"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user opens the semester: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 500\", () => pm.expect(pm.response.json().errCode).to.eql(500));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user changes the semester: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 500\", () => pm.expect(pm.response.json().errCode).to.eql(500));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Another user replaces the students: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 500\", () => pm.expect(pm.response.json().errCode).to.eql(500));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/students",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "students.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Another user adds a course: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 500\", () => pm.expect(pm.response.json().errCode).to.eql(500));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/courses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"CSE-303\",\n  \"name\": \"Computer Graphics\",\n  \"type\": \"theory\",\n  \"credit\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Another user opens the results: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 500\", () => pm.expect(pm.response.json().errCode).to.eql(500));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/results"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user downloads the results: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 500\", () => pm.expect(pm.response.json().errCode).to.eql(500));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/export"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user deletes the semester: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 500\", () => pm.expect(pm.response.json().errCode).to.eql(500));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user opens the course: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 530\", () => pm.expect(pm.response.json().errCode).to.eql(530));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{course}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user changes the course: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 530\", () => pm.expect(pm.response.json().errCode).to.eql(530));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{course}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"CSE-303\",\n  \"name\": \"Computer Graphics\",\n  \"type\": \"theory\",\n  \"credit\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Another user uploads to the course: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 530\", () => pm.expect(pm.response.json().errCode).to.eql(530));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{course}}/documents/tutorial",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "examiner1.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Another user downloads a template: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 530\", () => pm.expect(pm.response.json().errCode).to.eql(530));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{course}}/template/tutorial"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user downloads the course: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 530\", () => pm.expect(pm.response.json().errCode).to.eql(530));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{course}}/export"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user deletes the course: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 530\", () => pm.expect(pm.response.json().errCode).to.eql(530));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{course}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Another user sees no semesters",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Empty\", () => pm.expect(pm.response.json().semesters).to.eql([]));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{otherToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters"
+      },
+      "response": []
+    },
+    {
+      "name": "Unknown semester: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 500\", () => pm.expect(pm.response.json().errCode).to.eql(500));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/not-an-id"
+      },
+      "response": []
+    },
+    {
+      "name": "Delete the course",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{course}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Deleted course: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 530\", () => pm.expect(pm.response.json().errCode).to.eql(530));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{course}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Delete the semester",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Deleted semester: 404",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Error code is 500\", () => pm.expect(pm.response.json().errCode).to.eql(500));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}"
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    }
+  ]
+}

@@ -1,17 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { Context } from "hono";
+import { CourseModel } from "../models/courseModel.js";
 import { DocumentModel } from "../models/documentModel.js";
 import type { DocumentDetail, DocumentRow } from "../types/documentType.js";
 import type { AuthEnv } from "../types/userType.js";
 import { extractionQueue } from "../utils/extractionQueue.js";
 import { HttpError } from "../utils/httpError.js";
+import { parseSlot } from "../utils/marks.js";
 import { storage } from "../utils/storage.js";
-import {
-  fileTypeOf,
-  MAX_UPLOAD_BYTES,
-  sanitizeFilename,
-  TOO_LARGE,
-} from "../utils/uploadFile.js";
+import { readUpload } from "../utils/uploadFile.js";
 
 type DocumentContext = Context<AuthEnv>;
 
@@ -50,68 +47,39 @@ const sendFile = async (
   });
 };
 
-// GET /api/documents
-export const getDocuments = async (c: DocumentContext) => {
-  const documents = await DocumentModel.findSummaries(c.get("user").id);
-  return c.json({ documents, count: documents.length }, 200);
-};
-
-// POST /api/documents
+// POST /api/courses/:id/documents/:slot
 export const uploadDocument = async (c: DocumentContext) => {
+  const userId = c.get("user").id;
+  const course = await CourseModel.findOwned(c.req.param("id") ?? "", userId);
+  if (!course) throw new HttpError(404, 530, "Course not found");
+  const slot = parseSlot(course.type, c.req.param("slot"));
   const body = await c.req.parseBody().catch(() => null);
-  const file = body?.file;
-  if (!body || !(file instanceof File)) {
-    return c.json({ errCode: 303, errMsg: "Choose a file to upload" }, 400);
-  }
-
-  const filename = sanitizeFilename(file.name);
-  const type = fileTypeOf(filename);
-  if (!type) {
-    return c.json(
-      {
-        errCode: 304,
-        errMsg: "Choose a PDF, PNG, JPEG, TIFF, BMP, or WebP file",
-      },
-      415,
-    );
-  }
-  if (file.size > MAX_UPLOAD_BYTES) return c.json(TOO_LARGE, 413);
-  if (file.size === 0) {
-    return c.json(
-      {
-        errCode: 305,
-        errMsg: "The file is empty. Choose a PDF or image with a marksheet",
-      },
-      400,
-    );
-  }
-  const data = Buffer.from(await file.arrayBuffer());
-  if (!type.matches(data)) {
-    return c.json(
-      {
-        errCode: 307,
-        errMsg: "The content of this file does not match its extension",
-      },
-      415,
-    );
-  }
+  const { filename, mime_type, data } = await readUpload(body?.file);
 
   const id = randomUUID();
+  let replaced: string | null;
   try {
     await storage.saveSource(id, filename, data);
-    await DocumentModel.create({
-      id,
-      user_id: c.get("user").id,
-      filename,
-      mime_type: type.mime_type,
-      force_ocr: body.force_ocr === "true",
-    });
+    replaced = await DocumentModel.create(
+      {
+        id,
+        user_id: userId,
+        course_id: course.id,
+        slot: slot.id,
+        filename,
+        mime_type,
+        force_ocr: body?.force_ocr === "true",
+        max_mark: slot.max_mark,
+      },
+      body?.replace === "true",
+    );
   } catch (error) {
     await storage.deleteDocument(id);
     throw error;
   }
+  if (replaced) await storage.deleteDocument(replaced);
   const document = await detail(c, id);
-  extractionQueue.add(id, typeof body.password === "string" ? body.password : "");
+  extractionQueue.add(id, typeof body?.password === "string" ? body.password : "");
   return c.json({ document }, 202);
 };
 

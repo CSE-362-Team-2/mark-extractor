@@ -1,0 +1,1169 @@
+{
+  "info": {
+    "name": "Results",
+    "description": "Needs the extractor. Run with --working-dir tests/fixtures, where the uploaded files are.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Register the owner",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const unique = `${Date.now()}_${Math.floor(Math.random() * 100000)}`;",
+              "pm.collectionVariables.set(\"email\", `results_${unique}@example.com`);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"token\", pm.response.json().token);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"API Tester\",\n  \"email\": \"{{email}}\",\n  \"password\": \"Password123!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Create a semester",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"semester\", pm.response.json().semester.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "batch",
+              "type": "text",
+              "value": "53"
+            },
+            {
+              "key": "year_of_study",
+              "type": "text",
+              "value": "3"
+            },
+            {
+              "key": "semester_number",
+              "type": "text",
+              "value": "1"
+            },
+            {
+              "key": "exam_year",
+              "type": "text",
+              "value": "2025"
+            },
+            {
+              "key": "file",
+              "type": "file",
+              "src": "students.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Results without courses",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Not final\", () => pm.expect(pm.response.json()).to.deep.include({ final: false, problems: [{ message: \"Add the courses of this semester\" }] }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/results"
+      },
+      "response": []
+    },
+    {
+      "name": "Add the theory course CSE-301",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"theory\", pm.response.json().course.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/courses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"CSE-301\",\n  \"name\": \"Course\",\n  \"type\": \"theory\",\n  \"credit\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Add the lab course CSE-304",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"lab\", pm.response.json().course.id);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/courses",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"code\": \"CSE-304\",\n  \"name\": \"Course\",\n  \"type\": \"lab\",\n  \"credit\": 1\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Upload the tutorial",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));",
+              "pm.collectionVariables.set(\"document\", pm.response.json().document.id);",
+              "pm.collectionVariables.set(\"polls\", 0);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{theory}}/documents/tutorial",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "sample-marksheet.pdf"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Poll the tutorial",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "setTimeout(() => {}, 500);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const { document } = pm.response.json();",
+              "const polls = Number(pm.collectionVariables.get(\"polls\")) + 1;",
+              "pm.collectionVariables.set(\"polls\", polls);",
+              "if ([\"queued\", \"processing\", \"cancelling\"].includes(document.status) && polls < 240) {",
+              "  pm.execution.setNextRequest(\"Poll the tutorial\");",
+              "} else {",
+              "  pm.test(\"The document is ready\", () => pm.expect(document.status).to.eql(\"ready\"));",
+              "  pm.collectionVariables.set(\"version\", document.version);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{document}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Upload the 1st examiner",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));",
+              "pm.collectionVariables.set(\"document\", pm.response.json().document.id);",
+              "pm.collectionVariables.set(\"polls\", 0);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{theory}}/documents/examiner1",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "examiner1.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Poll the 1st examiner",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "setTimeout(() => {}, 500);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const { document } = pm.response.json();",
+              "const polls = Number(pm.collectionVariables.get(\"polls\")) + 1;",
+              "pm.collectionVariables.set(\"polls\", polls);",
+              "if ([\"queued\", \"processing\", \"cancelling\"].includes(document.status) && polls < 240) {",
+              "  pm.execution.setNextRequest(\"Poll the 1st examiner\");",
+              "} else {",
+              "  pm.test(\"The document is ready\", () => pm.expect(document.status).to.eql(\"ready\"));",
+              "  pm.collectionVariables.set(\"version\", document.version);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{document}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Upload the 2nd examiner",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));",
+              "pm.collectionVariables.set(\"document\", pm.response.json().document.id);",
+              "pm.collectionVariables.set(\"polls\", 0);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{theory}}/documents/examiner2",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "examiner2.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Poll the 2nd examiner",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "setTimeout(() => {}, 500);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const { document } = pm.response.json();",
+              "const polls = Number(pm.collectionVariables.get(\"polls\")) + 1;",
+              "pm.collectionVariables.set(\"polls\", polls);",
+              "if ([\"queued\", \"processing\", \"cancelling\"].includes(document.status) && polls < 240) {",
+              "  pm.execution.setNextRequest(\"Poll the 2nd examiner\");",
+              "} else {",
+              "  pm.test(\"The document is ready\", () => pm.expect(document.status).to.eql(\"ready\"));",
+              "  pm.collectionVariables.set(\"version\", document.version);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{document}}"
+      },
+      "response": []
+    },
+    {
+      "name": "A 3rd examiner is needed",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { result } = pm.response.json();",
+              "pm.test(\"Only for a difference above 12\", () => pm.expect(result.rows.filter((r) => r.third_needed).map((r) => r.exam_roll)).to.eql([\"1002\"]));",
+              "pm.test(\"That total is open\", () => pm.expect(result.rows[1].total).to.eql(null));",
+              "pm.test(\"The others are average + tutorial\", () => pm.expect(result.rows[0]).to.deep.include({ difference: 3, average: 46.5, total: 77.5 }));",
+              "pm.test(\"Names the student\", () => pm.expect(result.problems[0].message).to.include(\"1002\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{theory}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Download the open course: 409",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Error code is 532\", () => pm.expect(pm.response.json().errCode).to.eql(532));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{theory}}/export"
+      },
+      "response": []
+    },
+    {
+      "name": "Template for the 3rd examiner",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{theory}}/template/examiner3"
+      },
+      "response": []
+    },
+    {
+      "name": "Upload a blank 3rd mark",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));",
+              "pm.collectionVariables.set(\"document\", pm.response.json().document.id);",
+              "pm.collectionVariables.set(\"polls\", 0);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{theory}}/documents/examiner3",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "examiner3-blank.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Poll the blank 3rd mark",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "setTimeout(() => {}, 500);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const { document } = pm.response.json();",
+              "const polls = Number(pm.collectionVariables.get(\"polls\")) + 1;",
+              "pm.collectionVariables.set(\"polls\", polls);",
+              "if ([\"queued\", \"processing\", \"cancelling\"].includes(document.status) && polls < 240) {",
+              "  pm.execution.setNextRequest(\"Poll the blank 3rd mark\");",
+              "} else {",
+              "  pm.test(\"The document is ready\", () => pm.expect(document.status).to.eql(\"ready\"));",
+              "  pm.collectionVariables.set(\"version\", document.version);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{document}}"
+      },
+      "response": []
+    },
+    {
+      "name": "A blank 3rd mark still blocks",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Still open\", () => pm.expect(pm.response.json().result.problems).to.have.length(1));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{theory}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Upload the 3rd mark",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));",
+              "pm.collectionVariables.set(\"document\", pm.response.json().document.id);",
+              "pm.collectionVariables.set(\"polls\", 0);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{theory}}/documents/examiner3",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "examiner3.csv"
+            },
+            {
+              "key": "replace",
+              "type": "text",
+              "value": "true"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Poll the 3rd mark",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "setTimeout(() => {}, 500);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const { document } = pm.response.json();",
+              "const polls = Number(pm.collectionVariables.get(\"polls\")) + 1;",
+              "pm.collectionVariables.set(\"polls\", polls);",
+              "if ([\"queued\", \"processing\", \"cancelling\"].includes(document.status) && polls < 240) {",
+              "  pm.execution.setNextRequest(\"Poll the 3rd mark\");",
+              "} else {",
+              "  pm.test(\"The document is ready\", () => pm.expect(document.status).to.eql(\"ready\"));",
+              "  pm.collectionVariables.set(\"version\", document.version);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{document}}"
+      },
+      "response": []
+    },
+    {
+      "name": "The course is complete",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const { result } = pm.response.json();",
+              "pm.test(\"No open points\", () => pm.expect(result.problems).to.eql([]));",
+              "pm.test(\"Equally close: the greater mark counts\", () => pm.expect(result.rows[1]).to.deep.include({ difference: 20, average: 45, total: 81.5 }));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{theory}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Download the course",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Is an Excel file\", () => pm.expect(pm.response.stream.slice(0, 2).toString()).to.eql(\"PK\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{theory}}/export"
+      },
+      "response": []
+    },
+    {
+      "name": "Download the open semester: 409",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Error code is 513\", () => pm.expect(pm.response.json().errCode).to.eql(513));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/export"
+      },
+      "response": []
+    },
+    {
+      "name": "Upload the lab tutorial",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));",
+              "pm.collectionVariables.set(\"document\", pm.response.json().document.id);",
+              "pm.collectionVariables.set(\"polls\", 0);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{lab}}/documents/tutorial",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "examiner1.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Poll the lab tutorial",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "setTimeout(() => {}, 500);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const { document } = pm.response.json();",
+              "const polls = Number(pm.collectionVariables.get(\"polls\")) + 1;",
+              "pm.collectionVariables.set(\"polls\", polls);",
+              "if ([\"queued\", \"processing\", \"cancelling\"].includes(document.status) && polls < 240) {",
+              "  pm.execution.setNextRequest(\"Poll the lab tutorial\");",
+              "} else {",
+              "  pm.test(\"The document is ready\", () => pm.expect(document.status).to.eql(\"ready\"));",
+              "  pm.collectionVariables.set(\"version\", document.version);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{document}}"
+      },
+      "response": []
+    },
+    {
+      "name": "Upload the lab final",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 202\", () => pm.response.to.have.status(202));",
+              "pm.collectionVariables.set(\"document\", pm.response.json().document.id);",
+              "pm.collectionVariables.set(\"polls\", 0);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/courses/{{lab}}/documents/final",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "sample-marksheet.pdf"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Poll the lab final",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "setTimeout(() => {}, 500);"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const { document } = pm.response.json();",
+              "const polls = Number(pm.collectionVariables.get(\"polls\")) + 1;",
+              "pm.collectionVariables.set(\"polls\", polls);",
+              "if ([\"queued\", \"processing\", \"cancelling\"].includes(document.status) && polls < 240) {",
+              "  pm.execution.setNextRequest(\"Poll the lab final\");",
+              "} else {",
+              "  pm.test(\"The document is ready\", () => pm.expect(document.status).to.eql(\"ready\"));",
+              "  pm.collectionVariables.set(\"version\", document.version);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{document}}"
+      },
+      "response": []
+    },
+    {
+      "name": "The results are final",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "const results = pm.response.json();",
+              "pm.test(\"Final\", () => pm.expect(results.final).to.eql(true));",
+              "pm.test(\"Totals\", () => pm.expect(results.rows[0].totals).to.eql([77.5, 79]));",
+              "pm.test(\"CGPA by credit\", () => pm.expect(results.rows.slice(0, 2).map((r) => r.cgpa)).to.eql([3.75, 4]));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/results"
+      },
+      "response": []
+    },
+    {
+      "name": "Download the results",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Is an Excel file\", () => pm.expect(pm.response.stream.slice(0, 2).toString()).to.eql(\"PK\"));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/export"
+      },
+      "response": []
+    },
+    {
+      "name": "Replace the student list",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"11 students\", () => pm.expect(pm.response.json().students).to.have.length(11));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/students",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "students-short.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Rolls are checked again",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"No longer final\", () => pm.expect(pm.response.json().final).to.eql(false));",
+              "pm.test(\"Every sheet has one unknown roll\", () => pm.expect(pm.response.json().courses[0].problems.filter((p) => p.message.startsWith(\"1 row\"))).to.have.length(3));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/results"
+      },
+      "response": []
+    },
+    {
+      "name": "Restore the student list",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/students",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": "students.csv"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Final again",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Final\", () => pm.expect(pm.response.json().final).to.eql(true));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}/results"
+      },
+      "response": []
+    },
+    {
+      "name": "Delete the semester",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/semesters/{{semester}}"
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    }
+  ]
+}

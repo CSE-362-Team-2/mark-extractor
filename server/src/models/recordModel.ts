@@ -1,12 +1,10 @@
 import type { PoolClient } from "pg";
 import { pool } from "../config/db.js";
 import type {
-  ExportColumn,
   Layout,
   MarkRecord,
   PageData,
 } from "../types/documentType.js";
-import type { ValidationSettings } from "../types/extractorType.js";
 import { DocumentModel } from "./documentModel.js";
 
 // Every function that takes a client runs inside DocumentModel.mutate.
@@ -31,24 +29,6 @@ export const RecordModel = {
   ): Promise<void> {
     await client.query(`DELETE FROM records WHERE document_id = $1`, [documentId]);
     await DocumentModel.insertRecords(client, documentId, records);
-  },
-
-  async saveSettings(
-    client: PoolClient,
-    documentId: string,
-    settings: ValidationSettings,
-  ): Promise<void> {
-    const query = `
-      UPDATE documents
-      SET max_mark = $2, absent_codes = $3, allow_fractions = $4
-      WHERE id = $1
-    `;
-    await client.query(query, [
-      documentId,
-      settings.max_mark,
-      JSON.stringify(settings.absent_codes),
-      settings.allow_fractions,
-    ]);
   },
 
   // The images stay the same, so width and height do too.
@@ -76,32 +56,5 @@ export const RecordModel = {
   ): Promise<void> {
     const query = `UPDATE documents SET warnings = $2 WHERE id = $1`;
     await client.query(query, [documentId, JSON.stringify(warnings)]);
-  },
-
-  async saveExportColumns(
-    client: PoolClient,
-    documentId: string,
-    columns: ExportColumn[],
-  ): Promise<void> {
-    const query = `UPDATE documents SET export_columns = $2 WHERE id = $1`;
-    await client.query(query, [documentId, JSON.stringify(columns)]);
-  },
-
-  // Corrected export values belong to rows that no longer exist.
-  async removeOverrides(
-    client: PoolClient,
-    documentId: string,
-    rowIds: string[],
-  ): Promise<void> {
-    const query = `
-      UPDATE documents SET export_overrides = export_overrides - $2::text[]
-      WHERE id = $1
-    `;
-    await client.query(query, [documentId, rowIds]);
-  },
-
-  async clearOverrides(client: PoolClient, documentId: string): Promise<void> {
-    const query = `UPDATE documents SET export_overrides = '{}' WHERE id = $1`;
-    await client.query(query, [documentId]);
   },
 };
