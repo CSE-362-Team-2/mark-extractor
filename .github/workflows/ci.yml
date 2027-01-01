@@ -43,10 +43,11 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm lint
 
-      - name: Install Server Dependencies
+      - name: Install Server Dependencies and Run Unit Tests
         run: |
           cd server
           pnpm install --frozen-lockfile
+          pnpm test
 
       # No network: the OCR models must already be inside the image.
       - name: Test Extractor
