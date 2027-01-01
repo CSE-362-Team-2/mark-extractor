@@ -58,7 +58,7 @@ The first build downloads the dependencies, so it needs internet and takes a few
    | Viva | One sheet (100) |
 
    Your own format works too. The sheet needs one column with exam rolls or class rolls, and the total to the right of it. Other columns are ignored.
-4. **Check the rows** that need a look. `R` or `Enter` confirms a row and goes to the next one. To change a single mark later, double-click it in the result sheet of the course.
+4. **Check the rows** that need a look. `R` or `Enter` confirms a row and goes to the next one. Double-click a value to correct it in place, here or in the result sheet of the course.
 5. **Results & CGPA** lists what is still open. When nothing is left, download the workbook.
 
 How marks are calculated:

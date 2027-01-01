@@ -482,9 +482,6 @@ html[data-theme="dark"] .row-detail-actions>span { color: #a1b5a4; }
 html[data-theme="dark"] .workspace-footer { color: #9fb2a3; }
 html[data-theme="dark"] .warning-banner { background: #3a3020; border-color: #5a4a2a; color: #e3c17c; }
 html[data-theme="dark"] .page-error { color: #e9a79d; }
-html[data-theme="dark"] .form-fields label { color: #b0c3b3; }
-html[data-theme="dark"] .form-fields input, html[data-theme="dark"] .form-fields select { background: #121a16; border-color: #39493d; color: #e5eee7; }
-html[data-theme="dark"] .form-fields input::placeholder { color: #7f9385; }
 
 /* Spreadsheet designer (Part 4) in dark mode: no leftover white panels. */
 
@@ -526,9 +523,6 @@ html[data-theme="light"] .row-provenance { color: #5f735b; }
 html[data-theme="light"] .row-issues { color: #7a571f; background: #fbf3e2; }
 html[data-theme="light"] .row-detail-actions>span { color: #5d7358; }
 html[data-theme="light"] .workspace-footer { color: #5d715b; }
-html[data-theme="light"] .form-fields label { color: #486144; }
-html[data-theme="light"] .form-fields input, html[data-theme="light"] .form-fields select { color: #2f4d33; }
-html[data-theme="light"] .form-fields input::placeholder { color: #7d8f79; }
 .visual-caption, .visual-index, .visual-kicker, .visual-status { user-select: none; }
 .visual-index b { text-shadow: 0 2px 12px #0007; }
 .visual-status { padding: 5px 8px; border: 1px solid #bad4bd23; border-radius: 999px; background: #0d211c98; backdrop-filter: blur(8px); }

@@ -28,6 +28,16 @@ const COLUMNS = {
   ],
 };
 
+// Names and calculated cells cannot be edited themselves. A double-click there
+// edits the mark to the left, or the first one.
+const editNearest = (event) => {
+  const cell = event.target.closest("td");
+  if (cell.dataset.mark) return;
+  const marks = [...event.currentTarget.querySelectorAll("[data-mark]")];
+  const nearest = marks.findLast(({ cellIndex }) => cellIndex < cell.cellIndex) ?? marks[0];
+  nearest?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+};
+
 // The same columns as the generated sheet. Works like a spreadsheet: one cell
 // can be reached with Tab, and the arrow keys move between the marks.
 export default function CourseResults({ type, rows, documents, onSave, onUpload }) {
@@ -65,7 +75,11 @@ export default function CourseResults({ type, rows, documents, onSave, onUpload 
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.exam_roll} className={row.third_needed ? "third-needed" : undefined}>
+            <tr
+              key={row.exam_roll}
+              className={row.third_needed ? "third-needed" : undefined}
+              onDoubleClick={editNearest}
+            >
               <td>{row.exam_roll}</td>
               <td>{row.class_roll}</td>
               <td>{row.name}</td>

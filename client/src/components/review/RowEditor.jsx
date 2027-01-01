@@ -1,134 +1,119 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useToast } from "../../context/feedback.js";
 import Icon from "../Icon.jsx";
 
-const reading = (roll, mark) => `${roll || "(blank)"} → ${mark || "(blank)"}`;
+// Keeps the focus in the input, so a click on a button does not count as
+// leaving the row, which would save it.
+const keepFocus = (event) => event.preventDefault();
 
-// Edits `row`, or adds a row to `page` when `row` is null. `latest` is the row
-// as saved now: it differs from `row` after a change in another tab.
-// onSave and onDelete throw when it fails, and the typed values stay.
-export default function RowEditor({
-  row,
-  latest,
-  page,
-  saving,
-  onSave,
-  onDelete,
-  onClose,
-}) {
-  const dialog = useRef(null);
-  const rollInput = useRef(null);
-  const [roll, setRoll] = useState(row?.roll ?? "");
-  const [mark, setMark] = useState(row?.mark ?? "");
-  const [error, setError] = useState("");
+// Takes the place of `row` in the table, or is a new row when `row` is null.
+// `start` is the field to begin with: "roll" or "mark".
+// `onSave(values, goOn)` resolves to false when nothing was saved, or throws.
+// The typed values stay in both cases.
+export default function RowEditor({ row, page, start, saving, onSave, onClose }) {
+  const toast = useToast();
+  const settled = useRef(false); // true while saving and after closing
+  const [before] = useState({ roll: row?.roll ?? "", mark: row?.mark ?? "" });
+  const [roll, setRoll] = useState(before.roll);
+  const [mark, setMark] = useState(before.mark);
 
-  useEffect(() => {
-    const element = dialog.current;
-    element.showModal();
-    rollInput.current.focus();
-    rollInput.current.select();
-    return () => element.close();
-  }, []);
+  const close = () => {
+    settled.current = true;
+    onClose();
+  };
 
-  const run = async (action) => {
-    setError("");
+  // Leaving the row saves a change. Only Enter or the button confirms a row
+  // whose values are right already.
+  const save = async (confirmed) => {
+    if (settled.current) return;
+    const values = { roll: roll.trim(), mark: mark.trim() };
+    if (!confirmed && values.roll === before.roll && values.mark === before.mark) {
+      close();
+      return;
+    }
+    if (!values.roll) {
+      toast("Enter a roll number.", { error: true });
+      return;
+    }
+    settled.current = true;
     try {
-      await action();
+      settled.current = await onSave(values, confirmed);
     } catch (err) {
-      setError(err.message);
+      settled.current = false;
+      toast(err.message, { error: true });
     }
   };
 
-  const changedElsewhere =
-    row && latest && (latest.roll !== row.roll || latest.mark !== row.mark);
+  const field = (name, label, value, setValue) => (
+    <input
+      autoFocus={start === name}
+      aria-label={label}
+      placeholder={row ? undefined : label}
+      autoComplete="off"
+      maxLength={64}
+      inputMode={name === "roll" ? "numeric" : "decimal"}
+      readOnly={saving}
+      value={value}
+      onFocus={(event) => event.target.select()}
+      onChange={(event) => setValue(event.target.value)}
+    />
+  );
+
+  const changedElsewhere = row && (row.roll !== before.roll || row.mark !== before.mark);
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="edit-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!saving) onClose();
+    <tr
+      className="selected editing"
+      tabIndex={-1}
+      data-row={row?.id}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && event.target.matches("input")) {
+          event.preventDefault();
+          save(true);
+        } else if (event.key === "Escape" && !saving) {
+          close();
+        }
+      }}
+      onBlur={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        // Only the window lost the focus.
+        if (window.document.activeElement === event.target) return;
+        // A new row often needs a look at the source before it is complete.
+        if (row) save(false);
       }}
     >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          run(() => onSave({ roll: roll.trim(), mark: mark.trim(), reviewed: true }));
-        }}
-      >
+      <td>{field("roll", "Roll number", roll, setRoll)}</td>
+      <td>{field("mark", "Mark", mark, setMark)}</td>
+      <td className="editing-note">
+        {changedElsewhere
+          ? `Saved meanwhile: ${row.roll || "—"} → ${row.mark || "—"}`
+          : row
+            ? "Enter saves, Esc cancels"
+            : `New row on page ${page}`}
+      </td>
+      <td>
         <button
-          type="button"
-          className="icon-button dialog-close"
-          aria-label="Close row editor"
+          className="row-verify"
+          aria-label="Save and verify"
+          title="Save and verify (Enter)"
           disabled={saving}
-          onClick={onClose}
+          onMouseDown={keepFocus}
+          onClick={() => save(true)}
+        >
+          <Icon name="check" />
+        </button>
+      </td>
+      <td>
+        <button
+          className="icon-button"
+          aria-label="Cancel"
+          title="Cancel (Esc)"
+          disabled={saving}
+          onMouseDown={keepFocus}
+          onClick={close}
         >
           <Icon name="close" />
         </button>
-        <div className="eyebrow">CHECK AGAINST THE SOURCE</div>
-        <h2 id="edit-title">
-          {row ? `Edit roll ${row.roll || "—"}` : "Add a student row"}
-        </h2>
-        <p className="dialog-description">
-          {row
-            ? `Original reading: ${reading((latest ?? row).raw_roll, (latest ?? row).raw_mark)} · Page ${row.page}`
-            : `Add a missing student to page ${page}.`}
-        </p>
-        <div className="form-fields">
-          <label>
-            Roll number
-            <input
-              ref={rollInput}
-              autoComplete="off"
-              maxLength={64}
-              inputMode="numeric"
-              required
-              value={roll}
-              onChange={(event) => setRoll(event.target.value)}
-            />
-          </label>
-          <label>
-            Marks
-            <input
-              autoComplete="off"
-              maxLength={64}
-              inputMode="decimal"
-              placeholder="Blank or AB counts as 0"
-              value={mark}
-              onChange={(event) => setMark(event.target.value)}
-            />
-          </label>
-        </div>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        {changedElsewhere && (
-          <p className="row-issues">
-            Saved in the meantime: {reading(latest.roll, latest.mark)}
-          </p>
-        )}
-        <p className="dialog-note">
-          Saving verifies your reading. Validation errors still need correction.
-        </p>
-        <div className={`dialog-actions${row ? "" : " end"}`}>
-          {row && (
-            <button
-              type="button"
-              className="text-button danger-text"
-              disabled={saving}
-              onClick={() => run(onDelete)}
-            >
-              <Icon name="trash" />
-              Delete row
-            </button>
-          )}
-          <button className="button primary" type="submit" disabled={saving}>
-            <Icon name="check" />
-            Save & verify
-          </button>
-        </div>
-      </form>
-    </dialog>
+      </td>
+    </tr>
   );
 }

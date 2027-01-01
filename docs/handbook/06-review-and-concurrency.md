@@ -244,4 +244,4 @@ Every OCR row must be confirmed, and a class has dozens. So confirming a row wit
 
 ## What the client does with a 409
 
-It loads the newest version, shows it, and says that the change was not saved. The typed values stay in the dialog, so the user can compare and save again. We never merge automatically: only a person can decide which mark is right.
+It loads the newest version, shows it, and says that the change was not saved. The typed values stay in the row, next to what was saved meanwhile, so the user can compare and save again. We never merge automatically: only a person can decide which mark is right.

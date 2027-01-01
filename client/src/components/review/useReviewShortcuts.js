@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 const MOVES = ["ArrowUp", "ArrowDown", "Home", "End"];
 
 // Ignored while typing in a field or when a dialog is open.
-export function useReviewShortcuts({ onMove, onVerify, onSearch, onCancel }) {
+export function useReviewShortcuts({ onMove, onVerify, onEdit, onSearch, onCancel }) {
   const handler = useRef(null);
   useEffect(() => {
     handler.current = (event) => {
@@ -19,6 +19,9 @@ export function useReviewShortcuts({ onMove, onVerify, onSearch, onCancel }) {
       } else if (MOVES.includes(key) && !event.shiftKey) {
         event.preventDefault();
         onMove(key);
+      } else if (key === "F2") {
+        event.preventDefault();
+        onEdit();
       } else if (key.toLowerCase() === "r") onVerify();
       // Enter on a button or link must still press it.
       else if (key === "Enter" && !event.target.closest("button, a, summary")) onVerify();

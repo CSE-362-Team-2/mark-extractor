@@ -85,9 +85,18 @@ The points stop when the canvas is not visible or the tab is hidden. Everything 
 - Opening a page opens its folder. The review page has no course in its address, so it reports the course through the context.
 - It follows the ARIA pattern for trees: only one row can be reached with Tab. The arrow keys move, open and close.
 
-## Editing in the result sheet
+## Editing in place
 
-`MarkCell.jsx` is one mark in the table of the course page. Double-click, `Enter` or `F2` opens an input in the cell. `Enter` saves and goes one student down, `Escape` cancels, and clicking elsewhere saves too.
+Marks are edited where they are shown, without a pop-up that would cover the other rows or the original.
+
+**In the review**, `RowEditor.jsx` takes the place of the table row. Double-click, `F2` or the pencil opens it. Roll and mark become inputs, and the crop of the original row stays visible below. `Enter` saves, verifies and goes on to the next row. `Escape` cancels. "Add row" uses the same component for an empty row at the top.
+
+- **Leaving the row saves a change**, but never confirms unchanged values.
+- Leaving fires `blur`, and so does switching to another window. In the second case `document.activeElement` is still the input, so nothing is saved.
+- A **new** row stays open when it loses the focus, because one often looks at the page before it is complete.
+- If saving fails, the row stays open with the typed values.
+
+**In the result sheet** of a course, `MarkCell.jsx` is one mark. Double-click, `Enter` or `F2` opens an input in the cell. `Enter` saves and goes one student down, `Escape` cancels, and clicking elsewhere saves too. A double-click on a name or a calculated cell edits the nearest mark of that student.
 
 - **Saves wait for each other.** Two quick edits of the same marksheet would otherwise send the same version, and the second would get a 409 although nobody else changed anything. Each save starts when the one before it has finished, and uses the version that it returned.
 - **Pressing Enter without a change saves nothing.** A saved mark counts as checked. Opening a cell must not confirm a handwritten row that nobody compared with the original.
@@ -245,7 +254,7 @@ const send = async (path, method, body, message) => {
       body: { ...body, version: document.version },
     });
     onChange(data.document);
-    toast(message);
+    if (message) toast(message);
     return data.document;
   } catch (err) {
     if (err.status !== 409) throw err;

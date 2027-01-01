@@ -6,6 +6,7 @@ const SHORTCUTS = [
   [["↑", "↓"], "Move row"],
   [["Home", "End"], "First / last row"],
   [["R"], "Verify and go on"],
+  [["F2"], "Edit row"],
   [["Esc"], "Cancel selection"],
 ];
 
@@ -54,8 +55,8 @@ export default function HelpDialog({ onClose }) {
         </li>
         <li>
           <strong>Check the rows.</strong> Compare each roll and mark with the original
-          row. Blank marks and AB count as 0. To correct a single mark later, double-click
-          it in the result sheet of the course.
+          row. Double-click a value to correct it, here or in the result sheet of the
+          course. Blank marks and AB count as 0.
         </li>
         <li>
           <strong>Download the results.</strong> When no open points are left, you get the

@@ -91,7 +91,10 @@ export default function MarkCell({ label, text, tabIndex, onFocus, onSave, onUpl
           value={draft}
           onFocus={(event) => event.target.select()}
           onChange={(event) => setDraft(event.target.value)}
-          onBlur={() => commit(false)}
+          onBlur={(event) => {
+            // Not when only the window lost the focus.
+            if (window.document.activeElement !== event.target) commit(false);
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();

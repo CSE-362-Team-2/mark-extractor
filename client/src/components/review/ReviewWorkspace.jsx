@@ -7,7 +7,6 @@ import { withCandidate, withRegion } from "./layouts.js";
 import ResultsTable from "./ResultsTable.jsx";
 import { matches, rowAfterKey, sortRows } from "./reviewRows.js";
 import RowDetail from "./RowDetail.jsx";
-import RowEditor from "./RowEditor.jsx";
 import SourcePanel from "./SourcePanel.jsx";
 import StatsBar from "./StatsBar.jsx";
 import { usePageImage } from "./usePageImage.js";
@@ -30,7 +29,7 @@ export default function ReviewWorkspace({ document, onChange }) {
   // Column selections that are not applied yet: { [page number]: layout }
   const [drafts, setDrafts] = useState({});
   const [drawing, setDrawing] = useState(null); // "roll", "mark" or null
-  const [editor, setEditor] = useState(null); // { row } (null for a new row) or null
+  const [editor, setEditor] = useState(null); // { row (null for a new one), start } or null
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const search = useRef(null);
@@ -75,6 +74,7 @@ export default function ReviewWorkspace({ document, onChange }) {
   };
 
   // Resolves to the updated document, or null while another change is saved.
+  // Without a message when the row itself shows the result.
   const send = async (path, method, body, message) => {
     if (busy.current) return null;
     busy.current = true;
@@ -86,7 +86,7 @@ export default function ReviewWorkspace({ document, onChange }) {
         body: { ...body, version: document.version },
       });
       onChange(data.document);
-      toast(message);
+      if (message) toast(message);
       return data.document;
     } catch (err) {
       if (err.status !== 409) throw err;
@@ -103,7 +103,7 @@ export default function ReviewWorkspace({ document, onChange }) {
     }
   };
 
-  // For changes without a dialog that could show the error.
+  // For changes that leave no typed values behind when they fail.
   const sendOrToast = async (...change) => {
     try {
       return await send(...change);
@@ -127,37 +127,63 @@ export default function ReviewWorkspace({ document, onChange }) {
     if (saved && !open && next) select(next);
   };
 
-  const saveRow = async (values) => {
-    const { row } = editor;
+  const focusRow = (row) =>
+    table.current.querySelector(`[data-row="${CSS.escape(row.id)}"]`)?.focus();
+  // After the next render, when the editor has become a normal row again.
+  const focusRowLater = (row) => requestAnimationFrame(() => focusRow(row));
+
+  const edit = (row, start = "mark") => {
+    // A filter may hide the selected row.
+    if (!visible.includes(row)) setView((current) => ({ ...current, query: "", filter: "all" }));
+    select(row);
+    setEditor({ row, start });
+  };
+
+  const closeEditor = (row) => {
+    setEditor(null);
+    // Leaving the editor for another place must not take the focus back.
+    if (row && table.current.contains(window.document.activeElement)) focusRowLater(row);
+  };
+
+  // Resolves to false when another change is being saved. `goOn` continues with
+  // the next row, like verify().
+  const saveRow = async (row, values, goOn) => {
+    const next = row && rowAfterKey("ArrowDown", sorted, visible, row.id);
     const updated = row
       ? await send(
           `rows/${encodeURIComponent(row.id)}`,
           "PATCH",
-          values,
-          "Values saved and reading verified.",
+          { ...values, reviewed: true },
         )
       : await send(
           "rows",
           "POST",
-          { ...values, page: page.number },
+          { ...values, reviewed: true, page: page.number },
           "Student row added.",
         );
-    if (!updated) return;
-    setEditor(null);
-    select(row ?? updated.records.at(-1));
+    if (!updated) return false;
+    // Another row may be open by now.
+    setEditor((current) => (current === editor ? null : current));
+    if (!goOn) return true;
+    const saved = row
+      ? updated.records.find(({ id }) => id === row.id)
+      : updated.records.at(-1);
+    const target = next && !saved.issues.length ? next : saved;
+    select(target);
+    focusRowLater(target);
+    return true;
   };
 
-  const deleteRow = async () => {
+  const deleteRow = async (row) => {
     const accepted = await confirm({
-      title: "Delete this row?",
+      title: `Delete roll ${row.roll || "—"}?`,
       message:
         "It will be removed from the extracted results. Your original document will stay intact.",
       label: "Delete row",
       danger: true,
     });
     if (!accepted) return;
-    const path = `rows/${encodeURIComponent(editor.row.id)}`;
-    if (await send(path, "DELETE", {}, "Row removed.")) setEditor(null);
+    await sendOrToast(`rows/${encodeURIComponent(row.id)}`, "DELETE", {}, "Row removed.");
   };
 
   const setDraft = (next) => {
@@ -200,6 +226,7 @@ export default function ReviewWorkspace({ document, onChange }) {
   };
 
   useReviewShortcuts({
+    onEdit: () => selected && edit(selected),
     onCancel: () => setDrawing(null),
     onSearch: () => search.current.focus(),
     onVerify: () => verify(selected),
@@ -207,7 +234,7 @@ export default function ReviewWorkspace({ document, onChange }) {
       const row = rowAfterKey(key, sorted, visible, selected?.id);
       if (!row) return;
       select(row);
-      table.current.querySelector(`[data-row="${CSS.escape(row.id)}"]`)?.focus();
+      focusRow(row);
     },
   });
 
@@ -276,7 +303,7 @@ export default function ReviewWorkspace({ document, onChange }) {
             <button
               className="text-button"
               disabled={saving}
-              onClick={() => setEditor({ row: null })}
+              onClick={() => setEditor({ row: null, start: "roll" })}
             >
               <Icon name="plus" />
               Add row
@@ -287,22 +314,25 @@ export default function ReviewWorkspace({ document, onChange }) {
             rows={visible}
             selectedId={selected?.id}
             view={view}
+            editor={editor}
+            page={page.number}
             disabled={saving}
             searchRef={search}
             tableRef={table}
             onView={(changes) => setView((current) => ({ ...current, ...changes }))}
             onSelect={select}
             onVerify={verify}
-            onEdit={(row) => {
-              if (!saving) setEditor({ row });
-            }}
+            onEdit={edit}
+            onSave={saveRow}
+            onClose={closeEditor}
           />
           {selected && (
             <RowDetail
               row={selected}
               image={selected.page === page.number ? image.element : undefined}
               disabled={saving}
-              onEdit={(row) => setEditor({ row })}
+              onEdit={(row) => edit(row)}
+              onDelete={deleteRow}
               onVerify={verify}
             />
           )}
@@ -319,18 +349,6 @@ export default function ReviewWorkspace({ document, onChange }) {
           Original files are kept intact
         </span>
       </div>
-
-      {editor && (
-        <RowEditor
-          row={editor.row}
-          latest={editor.row && records.find(({ id }) => id === editor.row.id)}
-          page={page.number}
-          saving={saving}
-          onSave={saveRow}
-          onDelete={deleteRow}
-          onClose={() => setEditor(null)}
-        />
-      )}
     </>
   );
 }

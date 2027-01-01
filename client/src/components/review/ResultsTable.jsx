@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import Icon from "../Icon.jsx";
 import { needsConfidenceCheck } from "./reviewRows.js";
+import RowEditor from "./RowEditor.jsx";
 
 const EMPTY_MESSAGES = {
   all: "Try a different roll number or change the filter.",
@@ -27,7 +28,10 @@ function ResultRow({ row, selected, disabled, onSelect, onVerify, onEdit }) {
       className={`${selected ? "selected" : ""}${low ? " low-confidence" : ""}`}
       onClick={() => onSelect(row)}
       onFocus={() => onSelect(row)}
-      onDoubleClick={() => onEdit(row)}
+      title="Double-click to edit"
+      onDoubleClick={(event) =>
+        onEdit(row, event.target.closest("td").cellIndex === 0 ? "roll" : "mark")
+      }
     >
       <td>{row.roll || "—"}</td>
       <td>{row.mark || "—"}</td>
@@ -72,11 +76,14 @@ function ResultRow({ row, selected, disabled, onSelect, onVerify, onEdit }) {
 }
 
 // Everything above the row detail: filters, sorting, search and the table.
+// `editor` is { row, start } for the row that is edited in place, or null.
 export default function ResultsTable({
   records,
   rows,
   selectedId,
   view,
+  editor,
+  page,
   disabled,
   searchRef,
   tableRef,
@@ -84,6 +91,8 @@ export default function ResultsTable({
   onSelect,
   onVerify,
   onEdit,
+  onSave,
+  onClose,
 }) {
   const scroller = useRef(null);
 
@@ -98,6 +107,23 @@ export default function ResultsTable({
     if (box.scrollTop > top) box.scrollTop = top;
     else if (box.scrollTop < bottom) box.scrollTop = bottom;
   }, [selectedId]);
+
+  const adding = Boolean(editor && !editor.row);
+  useEffect(() => {
+    if (adding) scroller.current.scrollTop = 0;
+  }, [adding]);
+
+  const rowEditor = (row) => (
+    <RowEditor
+      key={row?.id ?? "new"}
+      row={row}
+      page={page}
+      start={editor.start}
+      saving={disabled}
+      onSave={(values, goOn) => onSave(row, values, goOn)}
+      onClose={() => onClose(row)}
+    />
+  );
 
   const tabs = [
     ["all", "All rows", records.length],
@@ -155,20 +181,25 @@ export default function ResultsTable({
             </tr>
           </thead>
           <tbody ref={tableRef}>
-            {rows.map((row) => (
-              <ResultRow
-                key={row.id}
-                row={row}
-                selected={row.id === selectedId}
-                disabled={disabled}
-                onSelect={onSelect}
-                onVerify={onVerify}
-                onEdit={onEdit}
-              />
-            ))}
+            {adding && rowEditor(null)}
+            {rows.map((row) =>
+              row.id === editor?.row?.id ? (
+                rowEditor(row)
+              ) : (
+                <ResultRow
+                  key={row.id}
+                  row={row}
+                  selected={row.id === selectedId}
+                  disabled={disabled}
+                  onSelect={onSelect}
+                  onVerify={onVerify}
+                  onEdit={onEdit}
+                />
+              ),
+            )}
           </tbody>
         </table>
-        {!rows.length && (
+        {!rows.length && !adding && (
           <div className="empty-rows">
             <span>
               <Icon name="search" />
@@ -183,7 +214,7 @@ export default function ResultsTable({
           Showing {rows.length} of {records.length} rows
         </span>
         <span>
-          <kbd>R</kbd> or <kbd>Enter</kbd> verifies and goes on
+          <kbd>R</kbd> verifies and goes on, <kbd>F2</kbd> edits
         </span>
       </div>
     </>

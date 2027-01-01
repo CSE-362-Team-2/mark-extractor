@@ -595,6 +595,14 @@
   justify-content: space-between;
 }
 
+.row-detail-header > div {
+  margin-right: auto;
+}
+
+.row-detail-header .text-button + .text-button {
+  margin-left: 14px;
+}
+
 .row-detail-header .eyebrow {
   font-size: 7px;
   letter-spacing: 1.2px;
@@ -708,36 +716,6 @@
 
 .warning-banner span {
   display: block;
-}
-
-.form-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  margin-bottom: 14px;
-}
-
-.form-fields label {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  font-size: 11px;
-  color: #748b65;
-}
-
-.form-fields input {
-  width: 100%;
-  padding: 11px 12px;
-  border: 1px solid #dae4d0;
-  border-radius: 6px;
-  color: #435e38;
-  background: #fcfdf9;
-  font-size: 14px;
-}
-
-.form-fields input::placeholder {
-  font-size: 10px;
-  color: #b0b99f;
 }
 
 .saving {
@@ -1257,6 +1235,40 @@ tr.low-confidence td:first-child {
   .table-scroll th:nth-child(5) {
     width: 36px;
   }
+}
+
+/* A row that is edited in place. The inputs do not change its height. */
+.table-scroll tr.editing {
+  cursor: default;
+}
+
+.table-scroll .editing td:nth-child(-n+2) {
+  padding: 0 4px;
+}
+
+.table-scroll .editing input {
+  width: 100%;
+  height: 32px;
+  padding: 0 9px;
+  border: 2px solid var(--ok);
+  border-radius: 5px;
+  outline: none;
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+}
+
+.table-scroll .editing input:not(:focus) {
+  border-color: var(--card-line);
+}
+
+.table-scroll .editing-note {
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.table-scroll .editing .icon-button {
+  opacity: 1;
 }
 
 /* A long column name must not push the page wider than the screen. */
